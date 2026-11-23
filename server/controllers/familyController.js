@@ -1,0 +1,408 @@
+import mongoose from 'mongoose';
+import Family from '../models/Family.js';
+import FamilyMembership from '../models/FamilyMembership.js';
+import FamilyMember from '../models/FamilyMember.js';
+import FamilyUnion from '../models/FamilyUnion.js';
+import Relationship from '../models/Relationship.js';
+import ActivityLog from '../models/ActivityLog.js';
+import { sanitizeString } from '../utils/sanitizer.js';
+
+// Helper to generate a unique readable family code (e.g. SURYA-4829 or FAM-9128)
+async function generateUniqueFamilyCode(familyName = 'FAM') {
+  const cleanPrefix = (familyName || 'FAM')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 5) || 'FAM';
+
+  let code = '';
+  let isUnique = false;
+  let attempts = 0;
+  while (!isUnique && attempts < 15) {
+    attempts++;
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    code = `${cleanPrefix}-${randomNum}`;
+    const existing = await Family.findOne({ familyCode: code });
+    if (!existing) {
+      isUnique = true;
+    }
+  }
+  if (!isUnique) {
+    code = `${cleanPrefix}-${Date.now().toString().slice(-4)}`;
+  }
+  return code;
+}
+
+// POST /api/families
+export async function createFamily(req, res, next) {
+  try {
+    const { familyName, description, defaultLayout, familyCode } = req.body;
+
+    if (!familyName || !familyName.trim()) {
+      return res.status(400).json({ success: false, message: 'Family name is required.' });
+    }
+
+    const cleanFamilyName = sanitizeString(familyName);
+    const cleanDescription = sanitizeString(description || '');
+
+    let finalFamilyCode = '';
+
+    if (familyCode && typeof familyCode === 'string' && familyCode.trim()) {
+      const cleanCustomCode = familyCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (cleanCustomCode.length < 3 || cleanCustomCode.length > 20) {
+        return res.status(400).json({
+          success: false,
+          message: 'Family Code must be between 3 and 20 alphanumeric characters.',
+        });
+      }
+
+      const existingWithCode = await Family.findOne({ familyCode: cleanCustomCode });
+      if (existingWithCode) {
+        return res.status(400).json({
+          success: false,
+          message: `Family ID "${cleanCustomCode}" is already taken by another family. Please choose a different code.`,
+        });
+      }
+      finalFamilyCode = cleanCustomCode;
+    } else {
+      finalFamilyCode = await generateUniqueFamilyCode(cleanFamilyName);
+    }
+
+    const family = await Family.create({
+      familyName: cleanFamilyName,
+      familyCode: finalFamilyCode,
+      description: cleanDescription,
+      defaultLayout: defaultLayout || 'vertical',
+      createdBy: req.user._id,
+    });
+
+    // Create owner membership
+    await FamilyMembership.create({
+      familyId: family._id,
+      userId: req.user._id,
+      role: 'owner',
+      status: 'active',
+    });
+
+    // Activity log (fail-safe)
+    try {
+      await ActivityLog.create({
+        familyId: family._id,
+        performedBy: req.user._id,
+        action: 'FAMILY_CREATED',
+        targetType: 'Family',
+        targetId: family._id.toString(),
+        summary: `Created family tree "${cleanFamilyName}" (ID: ${finalFamilyCode})`,
+      });
+    } catch (logErr) {
+      console.warn('Could not write activity log for family creation:', logErr);
+    }
+
+    res.status(201).json({
+      success: true,
+      family,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/families/join (Join by Unique Family ID / Code)
+export async function joinFamilyByCode(req, res, next) {
+  try {
+    const { familyCode } = req.body;
+
+    if (!familyCode || typeof familyCode !== 'string' || !familyCode.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid Family ID / Code.',
+      });
+    }
+
+    const rawCode = familyCode.trim();
+    const cleanCode = rawCode.toUpperCase();
+
+    const searchConditions = [
+      { familyCode: cleanCode },
+      { familyCode: new RegExp(`^${cleanCode}$`, 'i') },
+    ];
+
+    if (mongoose.Types.ObjectId.isValid(rawCode)) {
+      searchConditions.push({ _id: rawCode });
+    }
+
+    const family = await Family.findOne({ $or: searchConditions });
+
+    if (!family) {
+      return res.status(404).json({
+        success: false,
+        message: `No family tree found matching Family ID "${cleanCode}". Please verify the code with your family member.`,
+      });
+    }
+
+    if (!family.familyCode) {
+      family.familyCode = await generateUniqueFamilyCode(family.familyName);
+      await family.save();
+    }
+
+    // Check if user is owner
+    const isOwner = family.createdBy.toString() === req.user._id.toString();
+
+    // Check existing membership
+    let membership = await FamilyMembership.findOne({
+      familyId: family._id,
+      userId: req.user._id,
+    });
+
+    if (membership) {
+      if (membership.status !== 'active') {
+        membership.status = 'active';
+        await membership.save();
+      }
+      return res.json({
+        success: true,
+        message: `You are already connected to "${family.familyName}". Switched to this tree!`,
+        family,
+        role: membership.role,
+        alreadyMember: true,
+      });
+    }
+
+    if (isOwner) {
+      return res.json({
+        success: true,
+        message: `You are the owner of "${family.familyName}".`,
+        family,
+        role: 'owner',
+        alreadyMember: true,
+      });
+    }
+
+    // Create new membership with 'editor' role so relative can edit & add members
+    membership = await FamilyMembership.create({
+      familyId: family._id,
+      userId: req.user._id,
+      role: 'editor',
+      status: 'active',
+    });
+
+    // Log Activity (fail-safe so joining never breaks)
+    try {
+      await ActivityLog.create({
+        familyId: family._id,
+        performedBy: req.user._id,
+        action: 'COLLABORATOR_JOINED',
+        targetType: 'User',
+        targetId: req.user._id.toString(),
+        summary: `${req.user.name || 'A relative'} joined "${family.familyName}" using Family ID "${cleanCode}"`,
+      });
+    } catch (logErr) {
+      console.warn('Could not write activity log for collaborator joining:', logErr);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `🎉 Successfully joined "${family.familyName}"! You can now collaborate and add members.`,
+      family,
+      role: 'editor',
+      alreadyMember: false,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/families
+export async function getMyFamilies(req, res, next) {
+  try {
+    const memberships = await FamilyMembership.find({
+      userId: req.user._id,
+      status: 'active',
+    }).populate('familyId');
+
+    const families = await Promise.all(
+      memberships
+        .map(m => m.familyId)
+        .filter(Boolean)
+        .map(async fam => {
+          if (!fam.familyCode) {
+            fam.familyCode = await generateUniqueFamilyCode(fam.familyName);
+            await fam.save();
+          }
+          return fam;
+        })
+    );
+
+    res.json({
+      success: true,
+      families,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/families/:id
+export async function getFamilyById(req, res, next) {
+  try {
+    const family = await Family.findById(req.params.id);
+    if (!family) {
+      return res.status(404).json({ success: false, message: 'Family not found.' });
+    }
+
+    if (!family.familyCode) {
+      family.familyCode = await generateUniqueFamilyCode(family.familyName);
+      await family.save();
+    }
+
+    res.json({
+      success: true,
+      family,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/families/:id/tree (Core Endpoint)
+export async function getCompleteTree(req, res, next) {
+  try {
+    const familyId = req.params.id;
+    const includeArchived = req.query.includeArchived === 'true';
+
+    const memberQuery = { familyId };
+    if (!includeArchived) {
+      memberQuery.isDeleted = false;
+    }
+
+    const [family, members, unions, relationships] = await Promise.all([
+      Family.findById(familyId),
+      FamilyMember.find(memberQuery).lean(),
+      FamilyUnion.find({ familyId }).lean(),
+      Relationship.find({ familyId }).lean(),
+    ]);
+
+    if (!family) {
+      return res.status(404).json({ success: false, message: 'Family not found.' });
+    }
+
+    if (!family.familyCode) {
+      family.familyCode = await generateUniqueFamilyCode(family.familyName);
+      await family.save();
+    }
+
+    res.json({
+      success: true,
+      family,
+      members,
+      unions,
+      relationships,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/families/:id/memberships (List all collaborators)
+export async function getFamilyMemberships(req, res, next) {
+  try {
+    const familyId = req.params.id;
+    const memberships = await FamilyMembership.find({ familyId, status: 'active' })
+      .populate('userId', 'name email avatarUrl')
+      .sort({ role: 1 });
+
+    res.json({
+      success: true,
+      memberships,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/families/:id/memberships/:membershipId (Change role)
+export async function updateMembershipRole(req, res, next) {
+  try {
+    const { role } = req.body;
+    const { id: familyId, membershipId } = req.params;
+
+    if (!['editor', 'viewer'].includes(role)) {
+      return res.status(400).json({ success: false, message: 'Role must be editor or viewer.' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+      return res.status(400).json({ success: false, message: 'Invalid membership ID.' });
+    }
+
+    // Scoped check: ensures membership belongs to THIS family tree (prevent cross-family IDOR)
+    const membership = await FamilyMembership.findOneAndUpdate(
+      { _id: membershipId, familyId },
+      { role },
+      { new: true }
+    ).populate('userId', 'name email');
+
+    if (!membership) {
+      return res.status(404).json({ success: false, message: 'Collaborator not found in this family tree.' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Role updated successfully.',
+      membership,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/families/:id/memberships/:membershipId (Remove collaborator)
+export async function removeMembership(req, res, next) {
+  try {
+    const { id: familyId, membershipId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+      return res.status(400).json({ success: false, message: 'Invalid membership ID.' });
+    }
+
+    // Scoped check: ensures membership belongs to THIS family tree
+    const membership = await FamilyMembership.findOne({ _id: membershipId, familyId });
+
+    if (!membership) {
+      return res.status(404).json({ success: false, message: 'Collaborator not found in this family tree.' });
+    }
+
+    if (membership.role === 'owner') {
+      return res.status(400).json({ success: false, message: 'Cannot remove the family tree owner.' });
+    }
+
+    await FamilyMembership.findByIdAndDelete(membershipId);
+
+    res.json({
+      success: true,
+      message: 'Collaborator removed from family tree.',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/families/:id (Delete family tree)
+export async function deleteFamily(req, res, next) {
+  try {
+    const familyId = req.params.id;
+    await Promise.all([
+      Family.findByIdAndDelete(familyId),
+      FamilyMembership.deleteMany({ familyId }),
+      FamilyMember.deleteMany({ familyId }),
+      FamilyUnion.deleteMany({ familyId }),
+      Relationship.deleteMany({ familyId }),
+      ActivityLog.deleteMany({ familyId }),
+    ]);
+
+    res.json({
+      success: true,
+      message: 'Family tree and all associated records deleted.',
+    });
+  } catch (error) {
+    next(error);
+  }
+}

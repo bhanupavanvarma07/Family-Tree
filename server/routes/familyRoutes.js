@@ -1,0 +1,32 @@
+import { Router } from 'express';
+import {
+  createFamily,
+  joinFamilyByCode,
+  getMyFamilies,
+  getFamilyById,
+  getCompleteTree,
+  getFamilyMemberships,
+  updateMembershipRole,
+  removeMembership,
+  deleteFamily,
+} from '../controllers/familyController.js';
+import { requireAuth } from '../middleware/auth.js';
+import { requireFamilyRole } from '../middleware/checkRole.js';
+
+const router = Router();
+
+router.use(requireAuth);
+
+router.post('/', createFamily);
+router.post('/join', joinFamilyByCode);
+router.get('/', getMyFamilies);
+router.get('/:id', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyById);
+router.delete('/:id', requireFamilyRole(['owner']), deleteFamily);
+router.get('/:id/tree', requireFamilyRole(['owner', 'editor', 'viewer']), getCompleteTree);
+
+// Collaborator memberships
+router.get('/:id/memberships', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyMemberships);
+router.put('/:id/memberships/:membershipId', requireFamilyRole(['owner']), updateMembershipRole);
+router.delete('/:id/memberships/:membershipId', requireFamilyRole(['owner']), removeMembership);
+
+export default router;
