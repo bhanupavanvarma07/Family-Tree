@@ -10,6 +10,7 @@ import {
 } from '@xyflow/react';
 
 import MemberCardNode from '../members/MemberCardNode.jsx';
+import CoupleCardNode from '../members/CoupleCardNode.jsx';
 import UnionNode from '../unions/UnionNode.jsx';
 import ProfileDrawer from '../members/ProfileDrawer.jsx';
 import EditMemberModal from '../members/EditMemberModal.jsx';
@@ -27,7 +28,13 @@ import InviteModal from '../collaboration/InviteModal.jsx';
 import CollaboratorsModal from '../collaboration/CollaboratorsModal.jsx';
 import ActivityDrawer from '../collaboration/ActivityDrawer.jsx';
 
-import { getTreeLayout } from '../../utils/layoutEngine.js';
+import {
+  getTreeLayout,
+  NODE_WIDTH,
+  COUPLE_WIDTH,
+  NODE_HEIGHT,
+  COUPLE_HEIGHT_HORIZONTAL,
+} from '../../utils/layoutEngine.js';
 import { INITIAL_FAMILY_DATA } from '../../data/mockFamilyData.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
@@ -44,7 +51,40 @@ import {
 
 const nodeTypes = {
   memberNode: MemberCardNode,
+  coupleNode: CoupleCardNode,
   unionNode: UnionNode,
+};
+
+const getPositionsStorageKey = (famId, dir = 'vertical') =>
+  `familytree_positions_v2_${famId || 'default'}_${dir || 'vertical'}`;
+
+const loadSavedPositions = (famId, dir = 'vertical') => {
+  try {
+    const stored =
+      localStorage.getItem(getPositionsStorageKey(famId, dir)) ||
+      localStorage.getItem(getPositionsStorageKey('default', dir));
+    return stored ? JSON.parse(stored) : {};
+  } catch (e) {
+    return {};
+  }
+};
+
+const saveStoredPositions = (famId, dir = 'vertical', positions) => {
+  try {
+    localStorage.setItem(getPositionsStorageKey(famId, dir), JSON.stringify(positions));
+    localStorage.setItem(getPositionsStorageKey('default', dir), JSON.stringify(positions));
+  } catch (e) {
+    console.warn('Failed to persist custom positions:', e);
+  }
+};
+
+const clearStoredPositions = (famId) => {
+  try {
+    localStorage.removeItem(getPositionsStorageKey(famId, 'vertical'));
+    localStorage.removeItem(getPositionsStorageKey(famId, 'horizontal'));
+    localStorage.removeItem(getPositionsStorageKey('default', 'vertical'));
+    localStorage.removeItem(getPositionsStorageKey('default', 'horizontal'));
+  } catch (e) {}
 };
 
 const isMongoId = (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
@@ -286,7 +326,12 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   const [isCollaboratorsOpen, setIsCollaboratorsOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [quickAddConfig, setQuickAddConfig] = useState({ isOpen: false, targetMember: null, mode: 'child' });
+  const [quickAddConfig, setQuickAddConfig] = useState({
+    isOpen: false,
+    targetMember: null,
+    targetUnion: null,
+    mode: 'child',
+  });
 
   // React Flow State
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -299,14 +344,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     return saved !== null ? saved === 'true' : true;
   });
 
-  const [customPositions, setCustomPositions] = useState(() => {
-    try {
-      const saved = localStorage.getItem('familytree_positions_default');
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      return {};
-    }
-  });
+  const [customPositions, setCustomPositions] = useState(() => loadSavedPositions('default', 'vertical'));
 
   const hasInitialFitViewRef = useRef(false);
 
@@ -325,12 +363,24 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   }, []);
 
   // Trigger quick add from anywhere
-  const handleTriggerQuickAdd = useCallback((targetMember, mode) => {
+  const handleTriggerQuickAdd = useCallback((targetMember, mode, targetUnion = null) => {
     setQuickAddConfig({
       isOpen: true,
       targetMember,
+      targetUnion,
       mode,
     });
+  }, []);
+
+  // Select member / union callbacks for node interiors
+  const handleSelectMember = useCallback((member) => {
+    setSelectedUnion(null);
+    setSelectedMember(member || null);
+  }, []);
+
+  const handleSelectUnion = useCallback((union) => {
+    setSelectedMember(null);
+    setSelectedUnion(union || null);
   }, []);
 
   // Toggle Collapse on Unions
@@ -365,7 +415,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   ) => {
     setIsLayoutLoading(true);
     try {
-      const { nodes: layoutNodes, edges: layoutEdges, generationBands: bands } = await getTreeLayout({
+      const { nodes: layoutNodes, edges: layoutEdges } = await getTreeLayout({
         members: data.members,
         unions: data.unions,
         relationships: data.relationships,
@@ -379,12 +429,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       const famId = data.familyInfo?._id || data.familyInfo?.id || 'default';
       let activePositions = positionsOverride !== null ? positionsOverride : customPositions;
       if (positionsOverride === null && Object.keys(activePositions).length === 0) {
-        try {
-          const stored = localStorage.getItem(`familytree_positions_${famId}`) || localStorage.getItem('familytree_positions_default');
-          if (stored) {
-            activePositions = JSON.parse(stored);
-          }
-        } catch (e) {}
+        activePositions = loadSavedPositions(famId, dir);
       }
 
       // Inject interactive callbacks into node data & preserve custom positions
@@ -392,6 +437,20 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         const savedPos = activePositions[node.id];
         const finalPos = savedPos ? { x: savedPos.x, y: savedPos.y } : node.position;
 
+        if (node.type === 'coupleNode') {
+          return {
+            ...node,
+            position: finalPos,
+            data: {
+              ...node.data,
+              privacyMode: privMode,
+              onSelectMember: handleSelectMember,
+              onSelectUnion: handleSelectUnion,
+              onQuickAdd: handleTriggerQuickAdd,
+              onToggleCollapse: handleToggleCollapseUnion,
+            },
+          };
+        }
         if (node.type === 'memberNode') {
           return {
             ...node,
@@ -446,6 +505,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     reactFlow,
     setNodes,
     setEdges,
+    handleSelectMember,
+    handleSelectUnion,
     handleTriggerQuickAdd,
     handleToggleCollapseMember,
     handleToggleCollapseUnion,
@@ -473,21 +534,16 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         });
         setCustomPositions(newPositions);
         const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-        try {
-          localStorage.setItem(`familytree_positions_${famId}`, JSON.stringify(newPositions));
-          localStorage.setItem('familytree_positions_default', JSON.stringify(newPositions));
-        } catch (e) {
-          console.warn("Failed to persist custom positions to localStorage:", e);
-        }
+        saveStoredPositions(famId, direction, newPositions);
         showToast("Tree layout fixed! Positions locked.");
       } else {
         showToast("Arrange mode enabled. Drag cards to align your tree, then click 'Fix Layout'.");
       }
       return next;
     });
-  }, [reactFlow, familyData.familyInfo, showToast]);
+  }, [reactFlow, familyData.familyInfo, direction, showToast]);
 
-  // Handle Drag Stop: record new position and auto-center marriage union heart between spouses
+  // Handle Drag Stop: record new position and auto-center any secondary union heart node
   const handleNodeDragStop = useCallback((event, node) => {
     if (isLayoutFixed) return;
 
@@ -500,64 +556,67 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         },
       };
 
-      // If dragged node is a member, check if they belong to any unions
-      // and re-center the union heart node between the partners
-      if (node.type === 'memberNode') {
-        const memberUnions = (familyData.unions || []).filter(
-          u => u.partner1Id === node.id || u.partner2Id === node.id
-        );
+      // Check if dragged node participates in any standalone secondary unionNode
+      const memberIdsInDragged = node.type === 'coupleNode'
+        ? [node.data?.partner1?.id, node.data?.partner2?.id].filter(Boolean)
+        : node.type === 'memberNode'
+          ? [node.id]
+          : [];
 
-        memberUnions.forEach(u => {
-          const partnerId = u.partner1Id === node.id ? u.partner2Id : u.partner1Id;
-          const partnerPos = next[partnerId] || nodes.find(n => n.id === partnerId)?.position;
+      if (memberIdsInDragged.length > 0) {
+        const standaloneUnionNodes = nodes.filter(n => n.type === 'unionNode');
+        standaloneUnionNodes.forEach(uNode => {
+          const u = (familyData.unions || []).find(ux => ux.id === uNode.id);
+          if (!u) return;
+          if (!memberIdsInDragged.includes(u.partner1Id) && !memberIdsInDragged.includes(u.partner2Id)) return;
 
-          if (partnerPos) {
-            const p1Pos = u.partner1Id === node.id ? node.position : partnerPos;
-            const p2Pos = u.partner2Id === node.id ? node.position : partnerPos;
+          const p1Node = nodes.find(
+            n => n.id === u.partner1Id || n.data?.partner1?.id === u.partner1Id || n.data?.partner2?.id === u.partner1Id
+          );
+          const p2Node = nodes.find(
+            n => n.id === u.partner2Id || n.data?.partner1?.id === u.partner2Id || n.data?.partner2?.id === u.partner2Id
+          );
+          if (!p1Node || !p2Node) return;
 
-            const isVert = direction === 'vertical';
-            let uPos;
-            if (isVert) {
-              const centerX = Math.round((p1Pos.x + p2Pos.x + 250 - 36) / 2);
-              const targetY = Math.round(Math.max(p1Pos.y, p2Pos.y) + 100 + 24);
-              uPos = { x: centerX, y: targetY };
-            } else {
-              const centerY = Math.round((p1Pos.y + p2Pos.y + 100 - 36) / 2);
-              const targetX = Math.round(Math.max(p1Pos.x, p2Pos.x) + 250 + 24);
-              uPos = { x: targetX, y: centerY };
-            }
-            next[u.id] = uPos;
+          const p1Pos = p1Node.id === node.id ? node.position : (next[p1Node.id] || p1Node.position);
+          const p2Pos = p2Node.id === node.id ? node.position : (next[p2Node.id] || p2Node.position);
+          const p1W = p1Node.width || NODE_WIDTH;
+          const p2W = p2Node.width || NODE_WIDTH;
+          const p1H = p1Node.height || NODE_HEIGHT;
+          const p2H = p2Node.height || NODE_HEIGHT;
 
-            // Also update the union node position in React Flow's live nodes state
-            setNodes(nds => nds.map(n => n.id === u.id ? { ...n, position: uPos } : n));
-          }
+          const isVert = direction === 'vertical';
+          const uPos = isVert
+            ? {
+                x: Math.round(((p1Pos.x + p1W / 2) + (p2Pos.x + p2W / 2) - 36) / 2),
+                y: Math.round(Math.max(p1Pos.y + p1H, p2Pos.y + p2H) + 24),
+              }
+            : {
+                x: Math.round(Math.max(p1Pos.x + p1W, p2Pos.x + p2W) + 24),
+                y: Math.round(((p1Pos.y + p1H / 2) + (p2Pos.y + p2H / 2) - 36) / 2),
+              };
+
+          next[u.id] = uPos;
+          setNodes(nds => nds.map(n => (n.id === u.id ? { ...n, position: uPos } : n)));
         });
       }
 
       const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-      try {
-        localStorage.setItem(`familytree_positions_${famId}`, JSON.stringify(next));
-        localStorage.setItem('familytree_positions_default', JSON.stringify(next));
-      } catch (e) {
-        console.warn("Failed to persist custom positions:", e);
-      }
+      saveStoredPositions(famId, direction, next);
       return next;
     });
   }, [isLayoutFixed, familyData.unions, familyData.familyInfo, nodes, direction, setNodes]);
 
-  // Reset to Auto Layout (clear custom positions and re-run ELK algorithm)
+  // Reset to Auto Layout (clear custom positions and recalculate centered tree)
   const handleResetToAutoLayout = useCallback(() => {
     const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-    try {
-      localStorage.removeItem(`familytree_positions_${famId}`);
-      localStorage.removeItem('familytree_positions_default');
-    } catch (e) {}
+    clearStoredPositions(famId);
     setCustomPositions({});
     refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, {});
     setTimeout(() => {
       reactFlow.fitView({ padding: 0.2, duration: 600 });
     }, 100);
-    showToast("Reset to automatic layout.");
+    showToast("Reset to automatic centered layout.");
   }, [familyData, direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode, refreshLayout, reactFlow, showToast]);
 
   // Keep stable refs to avoid re-render feedback loops
@@ -571,7 +630,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   focusMemberIdRef.current = focusMemberId;
 
   // Load Tree from MongoDB
-  const loadFamilyFromDb = useCallback(async (familyId, includeArchived = true) => {
+  const loadFamilyFromDb = useCallback(async (familyId, includeArchived = true, positionsOverride = null) => {
     if (!isMongoId(familyId)) {
       console.warn("Invalid family ID passed to loadFamilyFromDb:", familyId);
       return false;
@@ -583,18 +642,21 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         setFamilyData(normalized);
         setIsLiveDb(true);
 
-        // Load custom positions for this family if saved
         const famId = (res.family?._id || res.family?.id || familyId).toString();
-        let savedPositions = {};
-        try {
-          const stored = localStorage.getItem(`familytree_positions_${famId}`) || localStorage.getItem('familytree_positions_default');
-          if (stored) {
-            savedPositions = JSON.parse(stored);
-          }
-        } catch (e) {}
+        const savedPositions = positionsOverride !== null
+          ? positionsOverride
+          : loadSavedPositions(famId, directionRef.current);
         setCustomPositions(savedPositions);
 
-        refreshLayoutRef.current(directionRef.current, focusMemberIdRef.current, normalized, undefined, undefined, undefined, savedPositions);
+        refreshLayoutRef.current(
+          directionRef.current,
+          focusMemberIdRef.current,
+          normalized,
+          undefined,
+          undefined,
+          undefined,
+          savedPositions
+        );
 
         // Fetch activity logs for this family
         try {
@@ -686,11 +748,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       if (isDemoMode) {
         setIsLiveDb(false);
         setFamilyData(INITIAL_FAMILY_DATA);
-        let savedPositions = {};
-        try {
-          const stored = localStorage.getItem('familytree_positions_default');
-          if (stored) savedPositions = JSON.parse(stored);
-        } catch (e) {}
+        const savedPositions = loadSavedPositions('fam_varma_001', directionRef.current);
         setCustomPositions(savedPositions);
         refreshLayoutRef.current(directionRef.current, focusMemberIdRef.current, INITIAL_FAMILY_DATA, undefined, undefined, undefined, savedPositions);
         return;
@@ -717,11 +775,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           } else {
             setIsLiveDb(false);
             setFamilyData(INITIAL_FAMILY_DATA);
-            let savedPositions = {};
-            try {
-              const stored = localStorage.getItem('familytree_positions_default');
-              if (stored) savedPositions = JSON.parse(stored);
-            } catch (e) {}
+            const savedPositions = loadSavedPositions('fam_varma_001', directionRef.current);
             setCustomPositions(savedPositions);
             refreshLayoutRef.current(directionRef.current, focusMemberIdRef.current, INITIAL_FAMILY_DATA, undefined, undefined, undefined, savedPositions);
           }
@@ -730,11 +784,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         console.warn("API server not reachable, using offline mode:", err);
         setIsLiveDb(false);
         setFamilyData(INITIAL_FAMILY_DATA);
-        let savedPositions = {};
-        try {
-          const stored = localStorage.getItem('familytree_positions_default');
-          if (stored) savedPositions = JSON.parse(stored);
-        } catch (e) {}
+        const savedPositions = loadSavedPositions('fam_varma_001', directionRef.current);
         setCustomPositions(savedPositions);
         refreshLayoutRef.current(directionRef.current, focusMemberIdRef.current, INITIAL_FAMILY_DATA, undefined, undefined, undefined, savedPositions);
       }
@@ -753,16 +803,45 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
   // Sync layout on direction/privacy/collapse change
   useEffect(() => {
-    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode);
+    const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
+    const dirPositions = loadSavedPositions(famId, direction);
+    setCustomPositions(dirPositions);
+    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, dirPositions);
   }, [direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode]);
+
+  // Sync active selection highlights onto nodes without recalculating layout
+  useEffect(() => {
+    const selMemId = selectedMember?.id || null;
+    const selUnionId = selectedUnion?.id || null;
+    setNodes(nds =>
+      nds.map(n => {
+        if (n.type === 'coupleNode' || n.type === 'memberNode') {
+          if (n.data?.selectedMemberId === selMemId && n.data?.selectedUnionId === selUnionId) {
+            return n;
+          }
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              selectedMemberId: selMemId,
+              selectedUnionId: selUnionId,
+            },
+          };
+        }
+        return n;
+      })
+    );
+  }, [selectedMember, selectedUnion, setNodes]);
 
   // Handle Node Clicks
   const handleNodeClick = useCallback((event, node) => {
     if (node.type === 'memberNode') {
       const member = familyData.members.find(m => m.id === node.id);
+      setSelectedUnion(null);
       setSelectedMember(member || null);
     } else if (node.type === 'unionNode') {
       const union = familyData.unions.find(u => u.id === node.id);
+      setSelectedMember(null);
       setSelectedUnion(union || null);
     }
   }, [familyData]);
@@ -784,17 +863,30 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     setFocusMemberId(null);
   }, []);
 
-  // Search Spotlight Selection
+  // Search Spotlight Selection (supports both single MemberCardNode and combined CoupleCardNode)
   const handleSelectFromSearch = useCallback((member) => {
-    const node = nodes.find(n => n.id === member.id);
+    const node = nodes.find(
+      n => n.id === member.id || n.data?.partner1?.id === member.id || n.data?.partner2?.id === member.id
+    );
     if (node) {
-      reactFlow.setCenter(node.position.x + 125, node.position.y + 50, {
+      let centerX = node.position.x + NODE_WIDTH / 2;
+      let centerY = node.position.y + NODE_HEIGHT / 2;
+      if (node.type === 'coupleNode') {
+        const isPartner2 = node.data?.partner2?.id === member.id;
+        if (direction === 'vertical') {
+          centerX = node.position.x + (isPartner2 ? 375 : 125);
+        } else {
+          centerY = node.position.y + (isPartner2 ? 162 : 54);
+        }
+      }
+      reactFlow.setCenter(centerX, centerY, {
         zoom: 1.25,
         duration: 800,
       });
+      setSelectedUnion(null);
       setSelectedMember(member);
     }
-  }, [nodes, reactFlow]);
+  }, [nodes, direction, reactFlow]);
 
   // Center on logged-in user
   const handleCenterOnMe = useCallback(() => {
@@ -1081,6 +1173,88 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     });
   }, [isLiveDb, familyData, loadFamilyFromDb, direction, focusMemberId, refreshLayout, logActivity]);
 
+  // Preserve & adjust custom positions when nodes fuse into couples or new children/parents are added
+  const updateCustomPositionsAfterAdd = useCallback(({
+    famId,
+    mode,
+    targetMemberId,
+    newMemberId,
+    newUnionId = null,
+    parentVisualId = null,
+    existingParentId = null,
+    siblingVisualIds = [],
+  }) => {
+    if (!customPositions || Object.keys(customPositions).length === 0) return null;
+
+    const nextPos = { ...customPositions };
+    const isVert = direction === 'vertical';
+    const coupleW = isVert ? COUPLE_WIDTH : NODE_WIDTH;
+    const coupleH = isVert ? NODE_HEIGHT : COUPLE_HEIGHT_HORIZONTAL;
+    let changed = false;
+
+    if (mode === 'partner' && newUnionId && nextPos[targetMemberId]) {
+      const oldPos = nextPos[targetMemberId];
+      delete nextPos[targetMemberId];
+      nextPos[`couple_${newUnionId}`] = isVert
+        ? { x: Math.round(oldPos.x - (coupleW - NODE_WIDTH) / 2), y: oldPos.y }
+        : { x: oldPos.x, y: Math.round(oldPos.y - (coupleH - NODE_HEIGHT) / 2) };
+      changed = true;
+    } else if (mode === 'parent' && newUnionId && existingParentId && nextPos[existingParentId]) {
+      const oldPos = nextPos[existingParentId];
+      delete nextPos[existingParentId];
+      nextPos[`couple_${newUnionId}`] = isVert
+        ? { x: Math.round(oldPos.x - (coupleW - NODE_WIDTH) / 2), y: oldPos.y }
+        : { x: oldPos.x, y: Math.round(oldPos.y - (coupleH - NODE_HEIGHT) / 2) };
+      changed = true;
+    } else if (mode === 'child' && parentVisualId && nextPos[parentVisualId]) {
+      const pPos = nextPos[parentVisualId];
+      const isParentCouple = parentVisualId.startsWith('couple_');
+      const pW = isParentCouple ? coupleW : NODE_WIDTH;
+      const pH = isParentCouple ? coupleH : NODE_HEIGHT;
+
+      const siblingNodes = siblingVisualIds
+        .map(sId => ({ id: sId, pos: nextPos[sId] || nodes.find(n => n.id === sId)?.position, node: nodes.find(n => n.id === sId) }))
+        .filter(s => Boolean(s.pos));
+
+      if (siblingNodes.length === 0) {
+        // Exactly central down (or central right in horizontal) under parent card
+        nextPos[newMemberId] = isVert
+          ? {
+              x: Math.round(pPos.x + (pW - NODE_WIDTH) / 2),
+              y: Math.round(pPos.y + pH + 84),
+            }
+          : {
+              x: Math.round(pPos.x + pW + 104),
+              y: Math.round(pPos.y + (pH - NODE_HEIGHT) / 2),
+            };
+      } else if (isVert) {
+        let maxRight = -Infinity;
+        let rowY = siblingNodes[0].pos.y;
+        siblingNodes.forEach(s => {
+          const sW = s.node?.width || (s.id.startsWith('couple_') ? COUPLE_WIDTH : NODE_WIDTH);
+          maxRight = Math.max(maxRight, s.pos.x + sW);
+          rowY = s.pos.y;
+        });
+        nextPos[newMemberId] = { x: Math.round(maxRight + 48), y: Math.round(rowY) };
+      } else {
+        let maxBottom = -Infinity;
+        let colX = siblingNodes[0].pos.x;
+        siblingNodes.forEach(s => {
+          const sH = s.node?.height || (s.id.startsWith('couple_') ? COUPLE_HEIGHT_HORIZONTAL : NODE_HEIGHT);
+          maxBottom = Math.max(maxBottom, s.pos.y + sH);
+          colX = s.pos.x;
+        });
+        nextPos[newMemberId] = { x: Math.round(colX), y: Math.round(maxBottom + 48) };
+      }
+      changed = true;
+    }
+
+    if (!changed) return null;
+    setCustomPositions(nextPos);
+    saveStoredPositions(famId, direction, nextPos);
+    return nextPos;
+  }, [customPositions, direction, nodes]);
+
   // Handle Quick Add Submission (PERSISTED TO MONGODB!)
   const handleAddMember = useCallback(async ({ targetMemberId, mode, newMemberData, childRelationType, partnerUnionStatus }) => {
     const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
@@ -1102,32 +1276,79 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
         const newDbMember = memberRes.member;
         const newMemberId = newDbMember._id.toString();
+        let nextCustomPositions = null;
 
         if (mode === 'partner' && isMongoId(targetMemberId)) {
           // 2. Create Union in MongoDB
-          await unionAPI.createUnion({
+          const uRes = await unionAPI.createUnion({
             familyId: currentFamId,
             partner1Id: targetMemberId,
             partner2Id: newMemberId,
             status: partnerUnionStatus || 'married',
           });
+          const createdUnionId = (uRes.union?._id || uRes.union?.id)?.toString();
+          if (createdUnionId) {
+            nextCustomPositions = updateCustomPositionsAfterAdd({
+              famId: currentFamId,
+              mode: 'partner',
+              targetMemberId,
+              newMemberId,
+              newUnionId: createdUnionId,
+            });
+          }
           logActivity('UNION_CREATED', `Added partner ${newDbMember.firstName}`);
         } else if (mode === 'child' && isMongoId(targetMemberId)) {
-          // 3. Link child in MongoDB
-          const targetUnion = familyData.unions.find(u => u.partner1Id === targetMemberId || u.partner2Id === targetMemberId);
+          // 3. Link child in MongoDB (prefer explicit targetUnion if triggered from CoupleCardNode)
+          const targetUnion =
+            quickAddConfig.targetUnion ||
+            familyData.unions.find(u => u.partner1Id === targetMemberId || u.partner2Id === targetMemberId);
+
           if (targetUnion && isMongoId(targetUnion._id || targetUnion.id)) {
+            const uId = (targetUnion._id || targetUnion.id).toString();
+            const siblingIds = familyData.relationships
+              .filter(r => r.unionId === uId)
+              .map(r => {
+                const cUnion = familyData.unions.find(ux => ux.partner1Id === r.childId || ux.partner2Id === r.childId);
+                return cUnion ? `couple_${cUnion.id}` : r.childId;
+              });
+
             await relationshipAPI.addRelationship({
               familyId: currentFamId,
-              unionId: targetUnion._id || targetUnion.id,
+              unionId: uId,
               childId: newMemberId,
               relationshipType: childRelationType || 'biological',
             });
+
+            nextCustomPositions = updateCustomPositionsAfterAdd({
+              famId: currentFamId,
+              mode: 'child',
+              targetMemberId,
+              newMemberId,
+              parentVisualId: `couple_${uId}`,
+              siblingVisualIds: siblingIds,
+            });
           } else {
+            const siblingIds = familyData.relationships
+              .filter(r => r.singleParentId === targetMemberId)
+              .map(r => {
+                const cUnion = familyData.unions.find(ux => ux.partner1Id === r.childId || ux.partner2Id === r.childId);
+                return cUnion ? `couple_${cUnion.id}` : r.childId;
+              });
+
             await relationshipAPI.addRelationship({
               familyId: currentFamId,
               singleParentId: targetMemberId,
               childId: newMemberId,
               relationshipType: childRelationType || 'biological',
+            });
+
+            nextCustomPositions = updateCustomPositionsAfterAdd({
+              famId: currentFamId,
+              mode: 'child',
+              targetMemberId,
+              newMemberId,
+              parentVisualId: targetMemberId,
+              siblingVisualIds: siblingIds,
             });
           }
           logActivity('RELATIONSHIP_CREATED', `Added ${newDbMember.firstName} as ${childRelationType || 'biological'} child`);
@@ -1139,8 +1360,6 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           const existingSingleParentRel = existingParentRels.find(r => r.singleParentId);
 
           if (existingSingleParentRel && isMongoId(existingSingleParentRel.singleParentId)) {
-            // Target member already has 1 parent! This new member is the second parent.
-            // Create a marriage union between the two parents:
             const existingParentId = existingSingleParentRel.singleParentId.toString();
             const existingParent = familyData.members.find(m => m.id === existingParentId);
 
@@ -1169,9 +1388,17 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               relationshipType: 'biological',
             });
 
+            nextCustomPositions = updateCustomPositionsAfterAdd({
+              famId: currentFamId,
+              mode: 'parent',
+              targetMemberId,
+              newMemberId,
+              newUnionId,
+              existingParentId,
+            });
+
             logActivity('UNION_CREATED', `Linked parents ${existingParent?.firstName} & ${newDbMember.firstName} in marriage for ${quickAddConfig.targetMember?.firstName}`);
           } else {
-            // First parent for targetMember
             await relationshipAPI.addRelationship({
               familyId: currentFamId,
               singleParentId: newMemberId,
@@ -1185,7 +1412,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         }
 
         // Re-fetch clean state from MongoDB
-        await loadFamilyFromDb(currentFamId);
+        await loadFamilyFromDb(currentFamId, true, nextCustomPositions);
         showToast(`✅ Added ${newDbMember.firstName} & saved to MongoDB database!`);
         return;
       } catch (err) {
@@ -1212,6 +1439,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       const updatedMembers = [...prev.members, newMember];
       let updatedUnions = [...prev.unions];
       let updatedRelationships = [...prev.relationships];
+      let nextCustomPositions = null;
 
       if (mode === 'root') {
         logActivity('MEMBER_CREATED', `Added first member ${newMember.firstName}`);
@@ -1226,22 +1454,62 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           divorceDate: null,
           notes: 'Added via quick add',
         });
+        nextCustomPositions = updateCustomPositionsAfterAdd({
+          famId: currentFamId,
+          mode: 'partner',
+          targetMemberId,
+          newMemberId,
+          newUnionId,
+        });
         logActivity('UNION_CREATED', `Added partner ${newMember.firstName} for ${quickAddConfig.targetMember?.firstName}`);
       } else if (mode === 'child') {
-        const targetUnion = prev.unions.find(u => u.partner1Id === targetMemberId || u.partner2Id === targetMemberId);
+        const targetUnion =
+          quickAddConfig.targetUnion ||
+          prev.unions.find(u => u.partner1Id === targetMemberId || u.partner2Id === targetMemberId);
+
         if (targetUnion) {
+          const siblingIds = prev.relationships
+            .filter(r => r.unionId === targetUnion.id)
+            .map(r => {
+              const cUnion = prev.unions.find(ux => ux.partner1Id === r.childId || ux.partner2Id === r.childId);
+              return cUnion ? `couple_${cUnion.id}` : r.childId;
+            });
+
           updatedRelationships.push({
             id: `rel_${Date.now()}`,
             unionId: targetUnion.id,
             childId: newMemberId,
             relationshipType: childRelationType || 'biological',
           });
+          nextCustomPositions = updateCustomPositionsAfterAdd({
+            famId: currentFamId,
+            mode: 'child',
+            targetMemberId,
+            newMemberId,
+            parentVisualId: `couple_${targetUnion.id}`,
+            siblingVisualIds: siblingIds,
+          });
         } else {
+          const siblingIds = prev.relationships
+            .filter(r => r.singleParentId === targetMemberId)
+            .map(r => {
+              const cUnion = prev.unions.find(ux => ux.partner1Id === r.childId || ux.partner2Id === r.childId);
+              return cUnion ? `couple_${cUnion.id}` : r.childId;
+            });
+
           updatedRelationships.push({
             id: `rel_${Date.now()}`,
             singleParentId: targetMemberId,
             childId: newMemberId,
             relationshipType: childRelationType || 'biological',
+          });
+          nextCustomPositions = updateCustomPositionsAfterAdd({
+            famId: currentFamId,
+            mode: 'child',
+            targetMemberId,
+            newMemberId,
+            parentVisualId: targetMemberId,
+            siblingVisualIds: siblingIds,
           });
         }
         logActivity('RELATIONSHIP_CREATED', `Added ${newMember.firstName} as ${childRelationType || 'biological'} child`);
@@ -1273,6 +1541,14 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
             childId: targetMemberId,
             relationshipType: 'biological',
           });
+          nextCustomPositions = updateCustomPositionsAfterAdd({
+            famId: currentFamId,
+            mode: 'parent',
+            targetMemberId,
+            newMemberId,
+            newUnionId,
+            existingParentId,
+          });
           logActivity('UNION_CREATED', `Linked parents ${existingParent?.firstName} & ${newMember.firstName} in marriage for ${quickAddConfig.targetMember?.firstName}`);
         } else {
           updatedRelationships.push({
@@ -1292,11 +1568,26 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         relationships: updatedRelationships,
       };
 
-      refreshLayout(direction, focusMemberId, updated);
+      refreshLayout(direction, focusMemberId, updated, collapsedUnionIds, collapsedMemberIds, privacyMode, nextCustomPositions);
       showToast(`Added ${newMember.firstName}`);
       return updated;
     });
-  }, [isLiveDb, familyData, loadFamilyFromDb, quickAddConfig.targetMember, direction, focusMemberId, refreshLayout, logActivity, showToast]);
+  }, [
+    isLiveDb,
+    familyData,
+    loadFamilyFromDb,
+    quickAddConfig.targetMember,
+    quickAddConfig.targetUnion,
+    direction,
+    focusMemberId,
+    collapsedUnionIds,
+    collapsedMemberIds,
+    privacyMode,
+    refreshLayout,
+    updateCustomPositionsAfterAdd,
+    logActivity,
+    showToast,
+  ]);
 
   // Collaboration Handlers
   const handleSendInvite = useCallback(({ email, role, claimedMemberId }) => {
@@ -1467,6 +1758,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           position="bottom-left"
           nodeStrokeColor={isDark ? "#334155" : "#94a3b8"}
           nodeColor={(n) => {
+            if (n.type === 'coupleNode') return '#6366f1';
             if (n.type === 'unionNode') return '#f59e0b';
             if (n.data?.gender === 'female') return '#f43f5e';
             return '#3b82f6';
@@ -1593,7 +1885,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       {/* Quick Add Modal */}
       <QuickAddModal
         isOpen={quickAddConfig.isOpen}
-        onClose={() => setQuickAddConfig({ isOpen: false, targetMember: null, mode: 'child' })}
+        onClose={() => setQuickAddConfig({ isOpen: false, targetMember: null, targetUnion: null, mode: 'child' })}
         targetMember={quickAddConfig.targetMember}
         mode={quickAddConfig.mode}
         onAddMember={handleAddMember}

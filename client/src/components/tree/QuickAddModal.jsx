@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, UserPlus, Heart, Users, Calendar, AlertCircle } from 'lucide-react';
 import { formatChildOrder } from '../../utils/utils.js';
 
@@ -18,6 +18,24 @@ export default function QuickAddModal({
   const [isApproximated, setIsApproximated] = useState(false);
   const [relationType, setRelationType] = useState('biological'); // for child
   const [unionStatus, setUnionStatus] = useState('married'); // for partner
+
+  useEffect(() => {
+    if (isOpen) {
+      setFirstName('');
+      setLastName(mode === 'partner' ? '' : targetMember?.lastName || '');
+      if (mode === 'partner' && targetMember?.gender) {
+        setGender(targetMember.gender === 'male' ? 'female' : 'male');
+      } else {
+        setGender('male');
+      }
+      setIsAlive(true);
+      setBirthYear('');
+      setBirthOrder('');
+      setIsApproximated(false);
+      setRelationType('biological');
+      setUnionStatus('married');
+    }
+  }, [isOpen, mode, targetMember]);
 
   if (!isOpen) return null;
   if (!targetMember && mode !== 'root') return null;

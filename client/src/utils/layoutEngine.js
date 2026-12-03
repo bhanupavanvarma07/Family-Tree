@@ -3,7 +3,9 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 const elk = new ELK();
 
 export const NODE_WIDTH = 250;
-export const NODE_HEIGHT = 100;
+export const COUPLE_WIDTH = 500;
+export const NODE_HEIGHT = 108;
+export const COUPLE_HEIGHT_HORIZONTAL = 216;
 export const UNION_SIZE = 36;
 
 export function getMemberOrderWeight(member) {
@@ -22,12 +24,175 @@ export function getMemberOrderWeight(member) {
 }
 
 /**
- * Calculates graph layout using ELK.js with support for:
- * - Branch collapsing
- * - Soft delete filtering
- * - Focus mode
- * - Dual direction (TB / LR)
- * - Generation band calculation
+ * Deterministic recursive subtree layout for pure tree/forest family structures.
+ * Guarantees every child (or group of children) is centered beneath its parent card,
+ * and every parent card is centered above its children without overlap.
+ */
+function computeExactTreePositions({
+  visualNodes,
+  visualEdges,
+  isVertical,
+}) {
+  const nodeMap = new Map(visualNodes.map(n => [n.id, n]));
+  const childrenOf = new Map();
+  const inDegree = new Map(visualNodes.map(n => [n.id, 0]));
+
+  visualEdges.forEach(e => {
+    const list = childrenOf.get(e.source) || [];
+    list.push(e);
+    childrenOf.set(e.source, list);
+    inDegree.set(e.target, (inDegree.get(e.target) || 0) + 1);
+  });
+
+  // Sort children by birth order / DOB
+  childrenOf.forEach((edges, parentId) => {
+    edges.sort((a, b) => (a.orderWeight ?? 999999999) - (b.orderWeight ?? 999999999));
+  });
+
+  const BREADTH_GAP = 48;
+  const DEPTH_GAP = isVertical ? 84 : 104;
+  const COMPONENT_GAP = 88;
+  const BREADTH_AXIS = isVertical ? 'width' : 'height';
+
+  const subtreeBreadth = new Map();
+  const visiting = new Set();
+
+  function measure(nodeId) {
+    if (subtreeBreadth.has(nodeId)) return subtreeBreadth.get(nodeId);
+    if (visiting.has(nodeId)) return nodeMap.get(nodeId)?.[BREADTH_AXIS] || NODE_WIDTH;
+    visiting.add(nodeId);
+
+    const v = nodeMap.get(nodeId);
+    const selfSize = v ? v[BREADTH_AXIS] : NODE_WIDTH;
+    const childEdges = childrenOf.get(nodeId) || [];
+
+    if (childEdges.length === 0) {
+      subtreeBreadth.set(nodeId, selfSize);
+      visiting.delete(nodeId);
+      return selfSize;
+    }
+
+    let childrenTotal = 0;
+    childEdges.forEach((edge, idx) => {
+      childrenTotal += measure(edge.target);
+      if (idx < childEdges.length - 1) childrenTotal += BREADTH_GAP;
+    });
+
+    const total = Math.max(selfSize, childrenTotal);
+    subtreeBreadth.set(nodeId, total);
+    visiting.delete(nodeId);
+    return total;
+  }
+
+  const breadthPositions = new Map();
+
+  function shiftSubtree(nodeId, delta) {
+    if (delta === 0) return;
+    if (breadthPositions.has(nodeId)) {
+      breadthPositions.set(nodeId, breadthPositions.get(nodeId) + delta);
+    }
+    const childEdges = childrenOf.get(nodeId) || [];
+    childEdges.forEach(edge => shiftSubtree(edge.target, delta));
+  }
+
+  function place(nodeId, startPos) {
+    const v = nodeMap.get(nodeId);
+    const selfSize = v ? v[BREADTH_AXIS] : NODE_WIDTH;
+    const subSize = subtreeBreadth.get(nodeId) || selfSize;
+    const childEdges = childrenOf.get(nodeId) || [];
+
+    if (childEdges.length === 0) {
+      breadthPositions.set(nodeId, startPos + (subSize - selfSize) / 2);
+      return;
+    }
+
+    let childrenTotal = 0;
+    childEdges.forEach((edge, idx) => {
+      childrenTotal += subtreeBreadth.get(edge.target) || NODE_WIDTH;
+      if (idx < childEdges.length - 1) childrenTotal += BREADTH_GAP;
+    });
+
+    let cursor = childrenTotal < subSize
+      ? startPos + (subSize - childrenTotal) / 2
+      : startPos;
+
+    childEdges.forEach(edge => {
+      const cSize = subtreeBreadth.get(edge.target) || NODE_WIDTH;
+      place(edge.target, cursor);
+      cursor += cSize + BREADTH_GAP;
+    });
+
+    const firstId = childEdges[0].target;
+    const lastId = childEdges[childEdges.length - 1].target;
+    const firstNode = nodeMap.get(firstId);
+    const lastNode = nodeMap.get(lastId);
+
+    const firstCenter = breadthPositions.get(firstId) + (firstNode?.[BREADTH_AXIS] || NODE_WIDTH) / 2;
+    const lastCenter = breadthPositions.get(lastId) + (lastNode?.[BREADTH_AXIS] || NODE_WIDTH) / 2;
+    const midpoint = (firstCenter + lastCenter) / 2;
+    let selfPos = midpoint - selfSize / 2;
+
+    if (selfPos < startPos) {
+      const shift = startPos - selfPos;
+      childEdges.forEach(edge => shiftSubtree(edge.target, shift));
+      selfPos = startPos;
+    }
+
+    breadthPositions.set(nodeId, selfPos);
+  }
+
+  // Roots sorted by generation then natural order
+  const roots = visualNodes
+    .filter(n => (inDegree.get(n.id) || 0) === 0)
+    .sort((a, b) => {
+      if ((a.generation || 1) !== (b.generation || 1)) {
+        return (a.generation || 1) - (b.generation || 1);
+      }
+      return (a.orderWeight ?? 999999999) - (b.orderWeight ?? 999999999);
+    });
+
+  let minGen = Infinity;
+  visualNodes.forEach(n => {
+    minGen = Math.min(minGen, n.generation || 1);
+  });
+  if (!isFinite(minGen)) minGen = 1;
+
+  let rootCursor = 0;
+  roots.forEach(r => {
+    const w = measure(r.id);
+    place(r.id, rootCursor);
+    rootCursor += w + COMPONENT_GAP;
+  });
+
+  // Fallback for any disconnected/cyclic nodes not reached
+  visualNodes.forEach(n => {
+    if (!breadthPositions.has(n.id)) {
+      const w = measure(n.id);
+      place(n.id, rootCursor);
+      rootCursor += w + COMPONENT_GAP;
+    }
+  });
+
+  const positionsMap = new Map();
+  const depthStride = (isVertical ? NODE_HEIGHT : NODE_WIDTH) + DEPTH_GAP;
+
+  visualNodes.forEach(n => {
+    const bPos = breadthPositions.get(n.id) || 0;
+    const dPos = ((n.generation || 1) - minGen) * depthStride;
+    positionsMap.set(
+      n.id,
+      isVertical
+        ? { x: Math.round(bPos), y: Math.round(dPos) }
+        : { x: Math.round(dPos), y: Math.round(bPos) }
+    );
+  });
+
+  return positionsMap;
+}
+
+/**
+ * Calculates graph layout with attached Couple Cards, exact parent-child centering,
+ * branch collapsing, soft-delete filtering, focus mode, and dual direction (TB / LR).
  */
 export async function getTreeLayout({
   members,
@@ -58,6 +223,7 @@ export async function getTreeLayout({
       nodes: [],
       edges: [],
       generationBands: [],
+      memberToVisualId: new Map(),
     };
   }
 
@@ -74,7 +240,6 @@ export async function getTreeLayout({
 
     childRels.forEach(r => {
       hiddenMemberIds.add(r.childId);
-      // Recursively hide this child's unions and descendants
       activeUnions.forEach(u => {
         if (u.partner1Id === r.childId || u.partner2Id === r.childId) {
           hiddenUnionIds.add(u.id);
@@ -88,7 +253,6 @@ export async function getTreeLayout({
   collapsedUnionIds.forEach(uId => hideDescendants(uId, null));
   collapsedMemberIds.forEach(mId => hideDescendants(null, mId));
 
-  // Apply hidden filters
   activeMembers = activeMembers.filter(m => !hiddenMemberIds.has(m.id));
   activeUnions = activeUnions.filter(u => !hiddenUnionIds.has(u.id));
   activeRelationships = activeRelationships.filter(r => {
@@ -102,7 +266,6 @@ export async function getTreeLayout({
   if (focusMemberId) {
     const relevantMemberIds = new Set([focusMemberId]);
 
-    // Add partners
     activeUnions.forEach(u => {
       if (u.partner1Id === focusMemberId || u.partner2Id === focusMemberId) {
         relevantMemberIds.add(u.partner1Id);
@@ -110,7 +273,6 @@ export async function getTreeLayout({
       }
     });
 
-    // Add parents & children
     activeRelationships.forEach(r => {
       if (r.childId === focusMemberId) {
         if (r.singleParentId) relevantMemberIds.add(r.singleParentId);
@@ -134,7 +296,9 @@ export async function getTreeLayout({
     });
 
     activeMembers = activeMembers.filter(m => relevantMemberIds.has(m.id));
-    activeUnions = activeUnions.filter(u => relevantMemberIds.has(u.partner1Id) && relevantMemberIds.has(u.partner2Id));
+    activeUnions = activeUnions.filter(
+      u => relevantMemberIds.has(u.partner1Id) && relevantMemberIds.has(u.partner2Id)
+    );
     activeRelationships = activeRelationships.filter(r => relevantMemberIds.has(r.childId));
   }
 
@@ -142,364 +306,352 @@ export async function getTreeLayout({
   const memberMap = new Map();
   activeMembers.forEach(m => memberMap.set(m.id, m));
 
-  // Sort child relationships per parent/union by sibling birth order
+  const hasParentsSet = new Set(activeRelationships.map(r => r.childId));
+
+  // Sort relationships by birth order
   const sortedRelationships = [...activeRelationships].sort((a, b) => {
-    const sourceA = a.unionId || a.singleParentId;
-    const sourceB = b.unionId || b.singleParentId;
-    if (sourceA !== sourceB) {
-      return (sourceA || '').localeCompare(sourceB || '');
-    }
-    const memberA = memberMap.get(a.childId);
-    const memberB = memberMap.get(b.childId);
-    return getMemberOrderWeight(memberA) - getMemberOrderWeight(memberB);
+    const sourceA = a.unionId || a.singleParentId || '';
+    const sourceB = b.unionId || b.singleParentId || '';
+    if (sourceA !== sourceB) return sourceA.localeCompare(sourceB);
+    return getMemberOrderWeight(memberMap.get(a.childId)) - getMemberOrderWeight(memberMap.get(b.childId));
   });
 
-  // Sort active members to present them in natural generation & sibling order to ELK
-  const sortedMembers = [...activeMembers].sort((a, b) => {
-    const genA = a.generation || 1;
-    const genB = b.generation || 1;
-    if (genA !== genB) return genA - genB;
-    return getMemberOrderWeight(a) - getMemberOrderWeight(b);
+  // 4. Fuse 1-to-1 couples into combined Couple Cards (prioritize active marriages over divorced unions)
+  const prioritizedUnions = [...activeUnions].sort((a, b) => {
+    const aDiv = a.status === 'divorced' || a.status === 'separated' ? 1 : 0;
+    const bDiv = b.status === 'divorced' || b.status === 'separated' ? 1 : 0;
+    return aDiv - bDiv;
   });
 
-  // 4. Build ELK Nodes
-  const elkNodes = [];
+  const memberToCoupleId = new Map();
+  const unionToCoupleId = new Map();
+  const couplesList = [];
+  const secondaryUnions = [];
 
-  sortedMembers.forEach(m => {
-    elkNodes.push({
-      id: m.id,
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-      properties: {
-        'org.eclipse.elk.portConstraints': 'FREE',
-      },
-    });
-  });
+  prioritizedUnions.forEach(u => {
+    if (!memberToCoupleId.has(u.partner1Id) && !memberToCoupleId.has(u.partner2Id)) {
+      const m1 = memberMap.get(u.partner1Id);
+      const m2 = memberMap.get(u.partner2Id);
+      if (!m1 || !m2) return;
 
-  activeUnions.forEach(u => {
-    elkNodes.push({
-      id: u.id,
-      width: UNION_SIZE,
-      height: UNION_SIZE,
-    });
-  });
+      // Put the member with parents in this tree on the left (partner1) when only one partner has parents
+      const m1HasParents = hasParentsSet.has(m1.id);
+      const m2HasParents = hasParentsSet.has(m2.id);
+      const leftPartner = !m1HasParents && m2HasParents ? m2 : m1;
+      const rightPartner = !m1HasParents && m2HasParents ? m1 : m2;
 
-  // 5. Build ELK Edges
-  const elkEdges = [];
+      const coupleId = `couple_${u.id}`;
+      memberToCoupleId.set(leftPartner.id, coupleId);
+      memberToCoupleId.set(rightPartner.id, coupleId);
+      unionToCoupleId.set(u.id, coupleId);
 
-  activeUnions.forEach(u => {
-    elkEdges.push({
-      id: `edge_${u.partner1Id}_${u.id}`,
-      sources: [u.partner1Id],
-      targets: [u.id],
-    });
-    elkEdges.push({
-      id: `edge_${u.partner2Id}_${u.id}`,
-      sources: [u.partner2Id],
-      targets: [u.id],
-    });
-  });
+      const gen = Math.max(leftPartner.generation || 1, rightPartner.generation || 1);
+      const weight = Math.min(getMemberOrderWeight(leftPartner), getMemberOrderWeight(rightPartner));
 
-  sortedRelationships.forEach(r => {
-    const sourceId = r.unionId || r.singleParentId;
-    elkEdges.push({
-      id: `rel_${r.id}`,
-      sources: [sourceId],
-      targets: [r.childId],
-    });
-  });
-
-  // 6. Execute ELK Layout
-  const elkGraph = {
-    id: 'family_root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': isVertical ? 'DOWN' : 'RIGHT',
-      'elk.spacing.nodeNode': isVertical ? '48' : '64',
-      'elk.layered.spacing.nodeNodeBetweenLayers': isVertical ? '72' : '96',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '36',
-      'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-      'elk.edgeRouting': 'SPLINES',
-      'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-    },
-    children: elkNodes,
-    edges: elkEdges,
-  };
-
-  const layoutResult = await elk.layout(elkGraph);
-
-  const positionsMap = new Map();
-  layoutResult.children.forEach(c => {
-    positionsMap.set(c.id, { x: c.x, y: c.y });
-  });
-
-  // Enforce partners side-by-side and siblings in birth order
-  const genGroups = new Map();
-  activeMembers.forEach(m => {
-    const g = m.generation || 1;
-    const list = genGroups.get(g) || [];
-    list.push(m);
-    genGroups.set(g, list);
-  });
-
-  genGroups.forEach((mList, gen) => {
-    const orderedInGen = [];
-    const visitedInGen = new Set();
-
-    // 1. Children of parent unions in this generation
-    activeUnions.forEach(u => {
-      const childRels = sortedRelationships.filter(r => r.unionId === u.id);
-      const children = childRels
-        .map(r => memberMap.get(r.childId))
-        .filter(c => c && (c.generation || 1) === gen);
-
-      children.sort((a, b) => getMemberOrderWeight(a) - getMemberOrderWeight(b));
-
-      children.forEach(c => {
-        if (!visitedInGen.has(c.id)) {
-          // Check if child has a spouse in this generation
-          const spUnion = activeUnions.find(ux => ux.partner1Id === c.id || ux.partner2Id === c.id);
-          let spouse = null;
-          if (spUnion) {
-            const spId = spUnion.partner1Id === c.id ? spUnion.partner2Id : spUnion.partner1Id;
-            spouse = memberMap.get(spId);
-          }
-
-          if (spouse && (spouse.generation || 1) === gen) {
-            if (c.gender === 'male') {
-              orderedInGen.push(c);
-              orderedInGen.push(spouse);
-            } else {
-              orderedInGen.push(spouse);
-              orderedInGen.push(c);
-            }
-            visitedInGen.add(c.id);
-            visitedInGen.add(spouse.id);
-          } else {
-            orderedInGen.push(c);
-            visitedInGen.add(c.id);
-          }
-        }
+      couplesList.push({
+        id: coupleId,
+        union: u,
+        partner1: leftPartner,
+        partner2: rightPartner,
+        generation: gen,
+        orderWeight: weight,
       });
-    });
-
-    // 2. Children of single parents in this generation
-    activeMembers.forEach(sm => {
-      const childRels = sortedRelationships.filter(r => r.singleParentId === sm.id);
-      const children = childRels
-        .map(r => memberMap.get(r.childId))
-        .filter(c => c && (c.generation || 1) === gen);
-
-      children.sort((a, b) => getMemberOrderWeight(a) - getMemberOrderWeight(b));
-
-      children.forEach(c => {
-        if (!visitedInGen.has(c.id)) {
-          const spUnion = activeUnions.find(ux => ux.partner1Id === c.id || ux.partner2Id === c.id);
-          let spouse = null;
-          if (spUnion) {
-            const spId = spUnion.partner1Id === c.id ? spUnion.partner2Id : spUnion.partner1Id;
-            spouse = memberMap.get(spId);
-          }
-
-          if (spouse && (spouse.generation || 1) === gen) {
-            if (c.gender === 'male') {
-              orderedInGen.push(c);
-              orderedInGen.push(spouse);
-            } else {
-              orderedInGen.push(spouse);
-              orderedInGen.push(c);
-            }
-            visitedInGen.add(c.id);
-            visitedInGen.add(spouse.id);
-          } else {
-            orderedInGen.push(c);
-            visitedInGen.add(c.id);
-          }
-        }
-      });
-    });
-
-    // 3. Roots, founders, and couples without parents in this generation
-    mList.forEach(m => {
-      if (!visitedInGen.has(m.id)) {
-        const spUnion = activeUnions.find(ux => ux.partner1Id === m.id || ux.partner2Id === m.id);
-        let spouse = null;
-        if (spUnion) {
-          const spId = spUnion.partner1Id === m.id ? spUnion.partner2Id : spUnion.partner1Id;
-          spouse = memberMap.get(spId);
-        }
-
-        if (spouse && (spouse.generation || 1) === gen && !visitedInGen.has(spouse.id)) {
-          if (m.gender === 'female') {
-            orderedInGen.push(m);
-            orderedInGen.push(spouse);
-          } else {
-            orderedInGen.push(spouse);
-            orderedInGen.push(m);
-          }
-          visitedInGen.add(m.id);
-          visitedInGen.add(spouse.id);
-        } else {
-          orderedInGen.push(m);
-          visitedInGen.add(m.id);
-        }
-      }
-    });
-
-    // Reassign coordinates along the layout axis so partners are strictly side-by-side
-    if (isVertical) {
-      const xPositions = orderedInGen
-        .map(m => positionsMap.get(m.id)?.x)
-        .filter(x => x !== undefined)
-        .sort((a, b) => a - b);
-
-      if (xPositions.length === orderedInGen.length) {
-        orderedInGen.forEach((m, idx) => {
-          const cur = positionsMap.get(m.id);
-          if (cur) positionsMap.set(m.id, { ...cur, x: xPositions[idx] });
-        });
-      }
     } else {
-      const yPositions = orderedInGen
-        .map(m => positionsMap.get(m.id)?.y)
-        .filter(y => y !== undefined)
-        .sort((a, b) => a - b);
-
-      if (yPositions.length === orderedInGen.length) {
-        orderedInGen.forEach((m, idx) => {
-          const cur = positionsMap.get(m.id);
-          if (cur) positionsMap.set(m.id, { ...cur, y: yPositions[idx] });
-        });
-      }
+      secondaryUnions.push(u);
     }
   });
 
-  // Always center EVERY marriage symbol (UnionNode) between its two partners!
-  activeUnions.forEach(u => {
-    const pos1 = positionsMap.get(u.partner1Id);
-    const pos2 = positionsMap.get(u.partner2Id);
-    if (pos1 && pos2) {
-      const currentU = positionsMap.get(u.id) || { x: 0, y: 0 };
-      const childRels = sortedRelationships.filter(r => r.unionId === u.id);
-      const hasChildren = childRels.length > 0;
-
-      if (isVertical) {
-        // Horizontally center exactly between partner 1 and partner 2
-        const centerX = (pos1.x + pos2.x + NODE_WIDTH - UNION_SIZE) / 2;
-        // Vertically place below partners: if children exist, center in gap; otherwise place right below
-        let targetY = pos1.y + NODE_HEIGHT + 24;
-        if (hasChildren) {
-          const firstChildPos = positionsMap.get(childRels[0].childId);
-          if (firstChildPos) {
-            targetY = (pos1.y + NODE_HEIGHT + firstChildPos.y - UNION_SIZE) / 2;
-          } else {
-            targetY = currentU.y || targetY;
-          }
-        }
-        positionsMap.set(u.id, { x: centerX, y: targetY });
-      } else {
-        // Vertically center exactly between partner 1 and partner 2
-        const centerY = (pos1.y + pos2.y + NODE_HEIGHT - UNION_SIZE) / 2;
-        let targetX = pos1.x + NODE_WIDTH + 24;
-        if (hasChildren) {
-          const firstChildPos = positionsMap.get(childRels[0].childId);
-          if (firstChildPos) {
-            targetX = (pos1.x + NODE_WIDTH + firstChildPos.x - UNION_SIZE) / 2;
-          } else {
-            targetX = currentU.x || targetX;
-          }
-        }
-        positionsMap.set(u.id, { x: targetX, y: centerY });
-      }
-    }
-  });
-
-  // 7. Format React Flow Nodes
-  const rfNodes = [];
-
+  const singleMembers = activeMembers.filter(m => !memberToCoupleId.has(m.id));
+  const memberToVisualId = new Map();
   activeMembers.forEach(m => {
-    const pos = positionsMap.get(m.id) || { x: 0, y: 0 };
-    // Check if this member has collapsible single-parent children
-    const childCount = activeRelationships.filter(r => r.singleParentId === m.id).length;
-    const isCollapsed = collapsedMemberIds.has(m.id);
+    memberToVisualId.set(m.id, memberToCoupleId.get(m.id) || m.id);
+  });
 
-    rfNodes.push({
+  // 5. Build unified visual nodes and edges for layout
+  const visualNodes = [];
+
+  couplesList.forEach(c => {
+    visualNodes.push({
+      id: c.id,
+      type: 'coupleNode',
+      width: isVertical ? COUPLE_WIDTH : NODE_WIDTH,
+      height: isVertical ? NODE_HEIGHT : COUPLE_HEIGHT_HORIZONTAL,
+      generation: c.generation,
+      orderWeight: c.orderWeight,
+      coupleData: c,
+    });
+  });
+
+  singleMembers.forEach(m => {
+    visualNodes.push({
       id: m.id,
       type: 'memberNode',
-      position: pos,
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
-      initialWidth: NODE_WIDTH,
-      initialHeight: NODE_HEIGHT,
-      data: {
-        ...m,
-        direction,
-        hasSingleParentChildren: childCount > 0,
-        childCount,
-        isCollapsed,
-      },
+      generation: m.generation || 1,
+      orderWeight: getMemberOrderWeight(m),
+      memberData: m,
     });
   });
 
-  activeUnions.forEach(u => {
-    const pos = positionsMap.get(u.id) || { x: 0, y: 0 };
-    const p1 = members.find(m => m.id === u.partner1Id);
-    const p2 = members.find(m => m.id === u.partner2Id);
-    const childCount = relationships.filter(r => r.unionId === u.id).length;
-    const isCollapsed = collapsedUnionIds.has(u.id);
-
-    rfNodes.push({
+  secondaryUnions.forEach(u => {
+    const p1 = memberMap.get(u.partner1Id);
+    const p2 = memberMap.get(u.partner2Id);
+    visualNodes.push({
       id: u.id,
       type: 'unionNode',
-      position: pos,
       width: UNION_SIZE,
       height: UNION_SIZE,
-      initialWidth: UNION_SIZE,
-      initialHeight: UNION_SIZE,
-      data: {
-        ...u,
-        partner1Name: p1 ? `${p1.firstName} ${p1.lastName}` : 'Unknown',
-        partner2Name: p2 ? `${p2.firstName} ${p2.lastName}` : 'Unknown',
-        direction,
-        childCount,
-        isCollapsed,
-      },
+      generation: Math.max(p1?.generation || 1, p2?.generation || 1),
+      orderWeight: 999999999,
+      unionData: u,
     });
   });
 
-  // 8. Format React Flow Edges
+  const visualEdges = [];
+  const inDegreeMap = new Map(visualNodes.map(n => [n.id, 0]));
+  const seenVisualEdge = new Set();
+
+  sortedRelationships.forEach(r => {
+    const sourceId = r.unionId
+      ? unionToCoupleId.get(r.unionId) || r.unionId
+      : memberToVisualId.get(r.singleParentId);
+    const targetId = memberToVisualId.get(r.childId);
+    if (!sourceId || !targetId || sourceId === targetId) return;
+
+    const edgeKey = `${sourceId}->${targetId}`;
+    if (!seenVisualEdge.has(edgeKey)) {
+      seenVisualEdge.add(edgeKey);
+      visualEdges.push({
+        id: `v_${r.id}`,
+        source: sourceId,
+        target: targetId,
+        orderWeight: getMemberOrderWeight(memberMap.get(r.childId)),
+      });
+      inDegreeMap.set(targetId, (inDegreeMap.get(targetId) || 0) + 1);
+    }
+  });
+
+  // Determine whether pure tree layout applies (no secondary union nodes, max 1 parent node per visual node)
+  let isPureForest = secondaryUnions.length === 0;
+  if (isPureForest) {
+    for (const deg of inDegreeMap.values()) {
+      if (deg > 1) {
+        isPureForest = false;
+        break;
+      }
+    }
+  }
+
+  let positionsMap = new Map();
+
+  if (isPureForest) {
+    positionsMap = computeExactTreePositions({
+      visualNodes,
+      visualEdges,
+      isVertical,
+    });
+  } else {
+    // Complex DAG / multi-marriage fallback via ELK
+    const elkNodes = visualNodes
+      .sort((a, b) => (a.generation - b.generation) || (a.orderWeight - b.orderWeight))
+      .map(n => ({
+        id: n.id,
+        width: n.width,
+        height: n.height,
+        properties: {
+          'org.eclipse.elk.portConstraints': 'FREE',
+        },
+      }));
+
+    const elkEdges = [];
+    secondaryUnions.forEach(u => {
+      const s1 = memberToVisualId.get(u.partner1Id);
+      const s2 = memberToVisualId.get(u.partner2Id);
+      if (s1) elkEdges.push({ id: `sec_${s1}_${u.id}`, sources: [s1], targets: [u.id] });
+      if (s2) elkEdges.push({ id: `sec_${s2}_${u.id}`, sources: [s2], targets: [u.id] });
+    });
+
+    visualEdges.forEach(e => {
+      elkEdges.push({ id: e.id, sources: [e.source], targets: [e.target] });
+    });
+
+    const elkGraph = {
+      id: 'family_root',
+      layoutOptions: {
+        'elk.algorithm': 'layered',
+        'elk.direction': isVertical ? 'DOWN' : 'RIGHT',
+        'elk.spacing.nodeNode': isVertical ? '48' : '64',
+        'elk.layered.spacing.nodeNodeBetweenLayers': isVertical ? '84' : '104',
+        'elk.layered.spacing.edgeNodeBetweenLayers': '36',
+        'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+        'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+        'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
+        'elk.edgeRouting': 'SPLINES',
+        'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+      },
+      children: elkNodes,
+      edges: elkEdges,
+    };
+
+    const layoutResult = await elk.layout(elkGraph);
+    layoutResult.children.forEach(c => {
+      positionsMap.set(c.id, { x: Math.round(c.x), y: Math.round(c.y) });
+    });
+
+    // Center secondary union nodes neatly between their partner visual nodes
+    secondaryUnions.forEach(u => {
+      const s1Id = memberToVisualId.get(u.partner1Id);
+      const s2Id = memberToVisualId.get(u.partner2Id);
+      const p1 = positionsMap.get(s1Id);
+      const p2 = positionsMap.get(s2Id);
+      const n1 = visualNodes.find(v => v.id === s1Id);
+      const n2 = visualNodes.find(v => v.id === s2Id);
+
+      if (p1 && p2 && n1 && n2) {
+        if (isVertical) {
+          const c1 = p1.x + n1.width / 2;
+          const c2 = p2.x + n2.width / 2;
+          positionsMap.set(u.id, {
+            x: Math.round((c1 + c2 - UNION_SIZE) / 2),
+            y: Math.round(Math.max(p1.y + n1.height, p2.y + n2.height) + 24),
+          });
+        } else {
+          const c1 = p1.y + n1.height / 2;
+          const c2 = p2.y + n2.height / 2;
+          positionsMap.set(u.id, {
+            x: Math.round(Math.max(p1.x + n1.width, p2.x + n2.width) + 24),
+            y: Math.round((c1 + c2 - UNION_SIZE) / 2),
+          });
+        }
+      }
+    });
+  }
+
+  // 6. Format React Flow Nodes
+  const rfNodes = [];
+
+  visualNodes.forEach(v => {
+    const pos = positionsMap.get(v.id) || { x: 0, y: 0 };
+
+    if (v.type === 'coupleNode') {
+      const { union, partner1, partner2 } = v.coupleData;
+      const childCount = relationships.filter(r => r.unionId === union.id).length;
+      const isCollapsed = collapsedUnionIds.has(union.id);
+
+      rfNodes.push({
+        id: v.id,
+        type: 'coupleNode',
+        position: pos,
+        width: v.width,
+        height: v.height,
+        initialWidth: v.width,
+        initialHeight: v.height,
+        data: {
+          id: v.id,
+          union,
+          partner1,
+          partner2,
+          direction,
+          childCount,
+          isCollapsed,
+        },
+      });
+    } else if (v.type === 'memberNode') {
+      const m = v.memberData;
+      const childCount = activeRelationships.filter(r => r.singleParentId === m.id).length;
+      const isCollapsed = collapsedMemberIds.has(m.id);
+
+      rfNodes.push({
+        id: m.id,
+        type: 'memberNode',
+        position: pos,
+        width: v.width,
+        height: v.height,
+        initialWidth: v.width,
+        initialHeight: v.height,
+        data: {
+          ...m,
+          direction,
+          hasSingleParentChildren: childCount > 0,
+          childCount,
+          isCollapsed,
+        },
+      });
+    } else if (v.type === 'unionNode') {
+      const u = v.unionData;
+      const p1 = members.find(m => m.id === u.partner1Id);
+      const p2 = members.find(m => m.id === u.partner2Id);
+      const childCount = relationships.filter(r => r.unionId === u.id).length;
+      const isCollapsed = collapsedUnionIds.has(u.id);
+
+      rfNodes.push({
+        id: u.id,
+        type: 'unionNode',
+        position: pos,
+        width: UNION_SIZE,
+        height: UNION_SIZE,
+        initialWidth: UNION_SIZE,
+        initialHeight: UNION_SIZE,
+        data: {
+          ...u,
+          partner1Name: p1 ? `${p1.firstName} ${p1.lastName}` : 'Unknown',
+          partner2Name: p2 ? `${p2.firstName} ${p2.lastName}` : 'Unknown',
+          direction,
+          childCount,
+          isCollapsed,
+        },
+      });
+    }
+  });
+
+  // 7. Format React Flow Edges
   const rfEdges = [];
 
-  activeUnions.forEach(u => {
+  secondaryUnions.forEach(u => {
     const isDivorced = u.status === 'divorced' || u.status === 'separated';
     const edgeStyle = isDivorced
       ? { stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '4 4' }
       : { stroke: '#94a3b8', strokeWidth: 2 };
 
-    rfEdges.push({
-      id: `edge_${u.partner1Id}_${u.id}`,
-      source: u.partner1Id,
-      target: u.id,
-      type: 'smoothstep',
-      style: edgeStyle,
-      animated: false,
-    });
+    const s1 = memberToVisualId.get(u.partner1Id);
+    const s2 = memberToVisualId.get(u.partner2Id);
 
-    rfEdges.push({
-      id: `edge_${u.partner2Id}_${u.id}`,
-      source: u.partner2Id,
-      target: u.id,
-      type: 'smoothstep',
-      style: edgeStyle,
-      animated: false,
-    });
+    if (s1) {
+      rfEdges.push({
+        id: `edge_${u.partner1Id}_${u.id}`,
+        source: s1,
+        sourceHandle: 'bottom',
+        target: u.id,
+        type: 'smoothstep',
+        style: edgeStyle,
+        animated: false,
+      });
+    }
+    if (s2) {
+      rfEdges.push({
+        id: `edge_${u.partner2Id}_${u.id}`,
+        source: s2,
+        sourceHandle: 'bottom',
+        target: u.id,
+        type: 'smoothstep',
+        style: edgeStyle,
+        animated: false,
+      });
+    }
   });
 
   activeRelationships.forEach(r => {
-    const sourceId = r.unionId || r.singleParentId;
-    let edgeStyle = { stroke: '#64748b', strokeWidth: 2 };
+    const sourceVisualId = r.unionId
+      ? unionToCoupleId.get(r.unionId) || r.unionId
+      : memberToVisualId.get(r.singleParentId);
+    const targetVisualId = memberToVisualId.get(r.childId);
+    if (!sourceVisualId || !targetVisualId) return;
 
+    const targetIsCouple = Boolean(memberToCoupleId.get(r.childId));
+    const sourceIsUnionNode = secondaryUnions.some(u => u.id === sourceVisualId);
+
+    let edgeStyle = { stroke: '#64748b', strokeWidth: 2 };
     if (r.relationshipType === 'adoptive') {
       edgeStyle = { stroke: '#8b5cf6', strokeWidth: 2.5, strokeDasharray: '6 4' };
     } else if (r.relationshipType === 'foster' || r.relationshipType === 'guardian') {
@@ -508,8 +660,10 @@ export async function getTreeLayout({
 
     rfEdges.push({
       id: `rel_${r.id}`,
-      source: sourceId,
-      target: r.childId,
+      source: sourceVisualId,
+      sourceHandle: sourceIsUnionNode ? undefined : 'bottom',
+      target: targetVisualId,
+      targetHandle: targetIsCouple ? r.childId : 'top',
       type: 'smoothstep',
       style: edgeStyle,
       animated: false,
@@ -519,14 +673,15 @@ export async function getTreeLayout({
     });
   });
 
-  // 9. Calculate Generation Bands Bounds
+  // 8. Calculate Generation Bands Bounds
   const genMap = new Map();
-  activeMembers.forEach(m => {
-    const pos = positionsMap.get(m.id);
+  visualNodes.forEach(v => {
+    if (v.type === 'unionNode') return;
+    const pos = positionsMap.get(v.id);
     if (!pos) return;
-    const gen = m.generation || 1;
+    const gen = v.generation || 1;
     const val = isVertical ? pos.y : pos.x;
-    const size = isVertical ? NODE_HEIGHT : NODE_WIDTH;
+    const size = isVertical ? v.height : v.width;
 
     if (!genMap.has(gen)) {
       genMap.set(gen, {
@@ -541,13 +696,14 @@ export async function getTreeLayout({
     }
   });
 
-  // Overall bounds
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  positionsMap.forEach(pos => {
+  visualNodes.forEach(v => {
+    const pos = positionsMap.get(v.id);
+    if (!pos) return;
     minX = Math.min(minX, pos.x);
-    maxX = Math.max(maxX, pos.x + NODE_WIDTH);
+    maxX = Math.max(maxX, pos.x + v.width);
     minY = Math.min(minY, pos.y);
-    maxY = Math.max(maxY, pos.y + NODE_HEIGHT);
+    maxY = Math.max(maxY, pos.y + v.height);
   });
 
   const generationBands = Array.from(genMap.values())
@@ -566,5 +722,6 @@ export async function getTreeLayout({
     nodes: rfNodes,
     edges: rfEdges,
     generationBands,
+    memberToVisualId,
   };
 }
