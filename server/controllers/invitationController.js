@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import Invitation from '../models/Invitation.js';
 import FamilyMembership from '../models/FamilyMembership.js';
 import FamilyMember from '../models/FamilyMember.js';
@@ -16,12 +17,17 @@ export async function sendInvitation(req, res, next) {
 
     const email = invitedEmail.toLowerCase().trim();
 
-    // Check if user is already a member
-    const existingMembership = await FamilyMembership.findOne({
+    // Check if user is already an active member of this family
+    const existingMemberships = await FamilyMembership.find({
       familyId,
-    }).populate('userId');
+      status: 'active',
+    }).populate('userId', 'email');
 
-    if (existingMembership && existingMembership.userId?.email === email) {
+    const alreadyMember = existingMemberships.some(
+      m => m.userId?.email?.toLowerCase() === email
+    );
+
+    if (alreadyMember) {
       return res.status(400).json({
         success: false,
         message: 'This user is already a member of this family tree.',

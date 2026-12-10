@@ -16,6 +16,12 @@ function CoupleCardNode({ data, selected }) {
   const isP1Selected = data.selectedMemberId === partner1.id;
   const isP2Selected = data.selectedMemberId === partner2.id;
   const isUnionSelected = selected || data.selectedUnionId === union?.id;
+  const canEdit = data.canEdit !== false;
+  const highlightedIds = data.highlightedMemberIds;
+  const isP1Highlighted = Boolean(highlightedIds?.has(partner1.id));
+  const isP2Highlighted = Boolean(highlightedIds?.has(partner2.id));
+  const isPathHighlighted = isP1Highlighted || isP2Highlighted;
+  const isPathDimmed = Boolean(data.isPathDimmed);
 
   const handleSelectMember = (e, member) => {
     e.stopPropagation();
@@ -31,7 +37,9 @@ function CoupleCardNode({ data, selected }) {
 
   const handleQuickAdd = (e, member, mode) => {
     e.stopPropagation();
-    data.onQuickAdd?.(member, mode, union);
+    if (canEdit) {
+      data.onQuickAdd?.(member, mode, union);
+    }
   };
 
   const handleToggleCollapse = (e) => {
@@ -47,9 +55,12 @@ function CoupleCardNode({ data, selected }) {
         'group/couple relative bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 select-none',
         isVertical ? 'w-[500px]' : 'w-[250px]',
         'shadow-[0_3px_12px_rgba(0,0,0,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_12px_28px_rgba(0,0,0,0.09)] dark:hover:shadow-[0_12px_34px_rgba(0,0,0,0.55)]',
-        isUnionSelected || isP1Selected || isP2Selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
-          : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+        isPathHighlighted
+          ? 'border-amber-500 ring-4 ring-amber-400/35 shadow-amber-500/20'
+          : isUnionSelected || isP1Selected || isP2Selected
+            ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
+            : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+        isPathDimmed && 'opacity-35'
       )}
     >
       {/* Target Handles (per-partner so parent branches attach directly to the bloodline partner's side) */}
@@ -121,24 +132,28 @@ function CoupleCardNode({ data, selected }) {
             'group/p1 relative cursor-pointer transition-colors',
             isVertical ? 'rounded-bl-2xl pr-2' : 'rounded-t-xl pb-2',
             !partner1.isAlive && 'bg-slate-50/70 dark:bg-slate-900/60',
-            isP1Selected
-              ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
-              : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
+            isP1Highlighted
+              ? 'bg-amber-50/70 dark:bg-amber-950/25 ring-2 ring-inset ring-amber-400/70'
+              : isP1Selected
+                ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
+                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
           )}
         >
           <MemberCardContent member={partner1} privacyMode={privacyMode} compact />
 
           {/* Hover + Parent for Partner 1 */}
-          <button
-            onClick={(e) => handleQuickAdd(e, partner1, 'parent')}
-            title={`Add Parent for ${partner1.firstName}`}
-            className={cn(
-              'opacity-0 group-hover/p1:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md transition-all z-20',
-              isVertical ? '-top-5 left-6' : 'top-2 -left-3'
-            )}
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
+          {canEdit && (
+            <button
+              onClick={(e) => handleQuickAdd(e, partner1, 'parent')}
+              title={`Add Parent for ${partner1.firstName}`}
+              className={cn(
+                'opacity-0 group-hover/p1:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md transition-all z-20',
+                isVertical ? '-top-5 left-6' : 'top-2 -left-3'
+              )}
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Partner 2 Half */}
@@ -150,9 +165,11 @@ function CoupleCardNode({ data, selected }) {
               ? 'border-l border-slate-200/80 dark:border-slate-800 rounded-br-2xl pl-2'
               : 'border-t border-slate-200/80 dark:border-slate-800 rounded-b-2xl pt-2',
             !partner2.isAlive && 'bg-slate-50/70 dark:bg-slate-900/60',
-            isP2Selected
-              ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
-              : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
+            isP2Highlighted
+              ? 'bg-amber-50/70 dark:bg-amber-950/25 ring-2 ring-inset ring-amber-400/70'
+              : isP2Selected
+                ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
+                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
           )}
         >
           {!isVertical && (
@@ -166,16 +183,18 @@ function CoupleCardNode({ data, selected }) {
           <MemberCardContent member={partner2} privacyMode={privacyMode} compact />
 
           {/* Hover + Parent for Partner 2 */}
-          <button
-            onClick={(e) => handleQuickAdd(e, partner2, 'parent')}
-            title={`Add Parent for ${partner2.firstName}`}
-            className={cn(
-              'opacity-0 group-hover/p2:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md transition-all z-20',
-              isVertical ? '-top-5 right-6' : 'bottom-2 -left-3'
-            )}
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
+          {canEdit && (
+            <button
+              onClick={(e) => handleQuickAdd(e, partner2, 'parent')}
+              title={`Add Parent for ${partner2.firstName}`}
+              className={cn(
+                'opacity-0 group-hover/p2:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md transition-all z-20',
+                isVertical ? '-top-5 right-6' : 'bottom-2 -left-3'
+              )}
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Centered Seam Marriage / Union Heart Emblem */}
@@ -229,22 +248,24 @@ function CoupleCardNode({ data, selected }) {
       )}
 
       {/* Floating Hover Quick-Add Child Button (Centered Below Couple) */}
-      <button
-        onClick={(e) => handleQuickAdd(e, partner1, 'child')}
-        title={`Add Child for ${partner1.firstName} & ${partner2.firstName}`}
-        className={cn(
-          'opacity-0 group-hover/couple:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-emerald-600 hover:scale-110 shadow-md transition-all z-20',
-          isVertical
-            ? childCount > 0
-              ? '-bottom-3.5 left-[calc(50%+36px)] -translate-x-1/2'
-              : '-bottom-3.5 left-1/2 -translate-x-1/2'
-            : childCount > 0
-              ? 'top-[calc(50%+24px)] -right-3.5 -translate-y-1/2'
-              : 'top-1/2 -right-3.5 -translate-y-1/2'
-        )}
-      >
-        <Plus className="w-3.5 h-3.5" />
-      </button>
+      {canEdit && (
+        <button
+          onClick={(e) => handleQuickAdd(e, partner1, 'child')}
+          title={`Add Child for ${partner1.firstName} & ${partner2.firstName}`}
+          className={cn(
+            'opacity-0 group-hover/couple:opacity-100 pointer-events-auto absolute w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-emerald-600 hover:scale-110 shadow-md transition-all z-20',
+            isVertical
+              ? childCount > 0
+                ? '-bottom-3.5 left-[calc(50%+36px)] -translate-x-1/2'
+                : '-bottom-3.5 left-1/2 -translate-x-1/2'
+              : childCount > 0
+                ? 'top-[calc(50%+24px)] -right-3.5 -translate-y-1/2'
+                : 'top-1/2 -right-3.5 -translate-y-1/2'
+          )}
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   );
 }

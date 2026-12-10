@@ -20,12 +20,17 @@ export default function FamilyStatsModal({
   const activeUnions = unions.filter(u => u.status === 'married' || u.status === 'partner').length;
   const divorcedUnions = unions.filter(u => u.status === 'divorced' || u.status === 'separated').length;
 
-  // Generation counts
+  // Generation counts (dynamic from Gen 1 up to max generation present)
   const genCounts = {};
+  let maxGen = 0;
   activeMembers.forEach(m => {
     const g = m.generation || 1;
     genCounts[g] = (genCounts[g] || 0) + 1;
+    if (g > maxGen) maxGen = g;
   });
+  const generationList = maxGen > 0
+    ? Array.from({ length: maxGen }, (_, i) => i + 1)
+    : [];
 
   // Oldest & youngest
   const membersWithYears = activeMembers.filter(m => m.dateOfBirth?.year);
@@ -110,9 +115,13 @@ export default function FamilyStatsModal({
 
           {/* Generations Breakdown */}
           <div className="space-y-2">
-            <span className="font-bold text-slate-700 dark:text-slate-300 block text-xs">Members by Generation</span>
-            <div className="space-y-2">
-              {[1, 2, 3, 4].map(gen => {
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-700 dark:text-slate-300 block text-xs">
+                Members by Generation ({generationList.length} Generations)
+              </span>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {generationList.map(gen => {
                 const count = genCounts[gen] || 0;
                 const percentage = Math.round((count / Math.max(1, total)) * 100);
                 return (

@@ -5,6 +5,7 @@ import {
   getMyFamilies,
   getFamilyById,
   getCompleteTree,
+  updateFamilyLayout,
   getFamilyMemberships,
   updateMembershipRole,
   removeMembership,
@@ -23,6 +24,7 @@ router.get('/', getMyFamilies);
 router.get('/:id', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyById);
 router.delete('/:id', requireFamilyRole(['owner']), deleteFamily);
 router.get('/:id/tree', requireFamilyRole(['owner', 'editor', 'viewer']), getCompleteTree);
+router.put('/:id/layout', requireFamilyRole(['owner', 'editor']), updateFamilyLayout);
 
 // Collaborator memberships
 router.get('/:id/memberships', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyMemberships);

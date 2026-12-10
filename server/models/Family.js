@@ -30,6 +30,14 @@ const familySchema = new mongoose.Schema(
       enum: ['vertical', 'horizontal'],
       default: 'vertical',
     },
+    layoutPositions: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({ vertical: {}, horizontal: {} }),
+    },
+    isLayoutFixed: {
+      type: Boolean,
+      default: true,
+    },
     isPublic: {
       type: Boolean,
       default: false,

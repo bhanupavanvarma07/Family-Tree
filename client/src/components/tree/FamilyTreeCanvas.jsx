@@ -23,6 +23,8 @@ import FamilyStatsModal from './FamilyStatsModal.jsx';
 import ExportModal from './ExportModal.jsx';
 import NewFamilyModal from './NewFamilyModal.jsx';
 import JoinFamilyModal from './JoinFamilyModal.jsx';
+import RelationshipFinderModal from './RelationshipFinderModal.jsx';
+import MilestonesDrawer, { computeFamilyMilestones } from './MilestonesDrawer.jsx';
 
 import InviteModal from '../collaboration/InviteModal.jsx';
 import CollaboratorsModal from '../collaboration/CollaboratorsModal.jsx';
@@ -40,13 +42,12 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useNavigate } from 'react-router-dom';
 import {
-  authAPI,
   familyAPI,
   memberAPI,
   unionAPI,
   relationshipAPI,
   activityAPI,
-  setAccessToken,
+  invitationAPI,
 } from '../../services/api.js';
 
 const nodeTypes = {
@@ -310,7 +311,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     }, 3500);
   }, []);
 
-  // Collaboration State
+  // Collaboration & Permissions State
+  const [currentUserRole, setCurrentUserRole] = useState('owner'); // 'owner' | 'editor' | 'viewer'
   const [collaborators, setCollaborators] = useState([]);
   const [pendingInvites, setPendingInvites] = useState([]);
   const [activities, setActivities] = useState([]);
@@ -326,12 +328,20 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   const [isCollaboratorsOpen, setIsCollaboratorsOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isRelationFinderOpen, setIsRelationFinderOpen] = useState(false);
+  const [relationTargetBId, setRelationTargetBId] = useState(null);
+  const [isMilestonesOpen, setIsMilestonesOpen] = useState(false);
+  const [highlightedPath, setHighlightedPath] = useState(null);
   const [quickAddConfig, setQuickAddConfig] = useState({
     isOpen: false,
     targetMember: null,
     targetUnion: null,
     mode: 'child',
   });
+
+  // Effective edit permission: real 'viewer' role is always read-only; privacy preview mode also locks edits
+  const isActualViewerRole = !isDemoMode && currentUserRole === 'viewer';
+  const canEdit = !isActualViewerRole && privacyMode !== 'viewer';
 
   // React Flow State
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -403,6 +413,22 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     });
   }, []);
 
+  // Persist layout positions to both localStorage and MongoDB (when editable)
+  const syncPositionsToCloud = useCallback(async (famId, dir, nextPositions, fixedFlag = isLayoutFixed) => {
+    saveStoredPositions(famId, dir, nextPositions);
+    if (isLiveDb && isMongoId(famId) && canEdit) {
+      try {
+        await familyAPI.updateLayout(famId, {
+          direction: dir,
+          positions: nextPositions,
+          isLayoutFixed: fixedFlag,
+        });
+      } catch (e) {
+        console.warn('Cloud layout sync warning:', e.message);
+      }
+    }
+  }, [isLiveDb, canEdit, isLayoutFixed]);
+
   // Recalculate layout
   const refreshLayout = useCallback(async (
     dir = direction,
@@ -411,7 +437,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     cUnions = collapsedUnionIds,
     cMembers = collapsedMemberIds,
     privMode = privacyMode,
-    positionsOverride = null
+    positionsOverride = null,
+    editAllowed = canEdit
   ) => {
     setIsLayoutLoading(true);
     try {
@@ -444,6 +471,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
             data: {
               ...node.data,
               privacyMode: privMode,
+              canEdit: editAllowed,
               onSelectMember: handleSelectMember,
               onSelectUnion: handleSelectUnion,
               onQuickAdd: handleTriggerQuickAdd,
@@ -458,6 +486,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
             data: {
               ...node.data,
               privacyMode: privMode,
+              canEdit: editAllowed,
               onQuickAdd: handleTriggerQuickAdd,
               onToggleCollapse: handleToggleCollapseMember,
             },
@@ -501,6 +530,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    canEdit,
     customPositions,
     reactFlow,
     setNodes,
@@ -514,12 +544,14 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
   // Toggle Fix Layout (Lock/Unlock)
   const handleToggleFixLayout = useCallback(() => {
+    if (!canEdit) return;
     setIsLayoutFixed(prev => {
       const next = !prev;
       try {
         localStorage.setItem('familytree_layout_fixed', String(next));
       } catch (e) {}
 
+      const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
       if (next) {
         // Freeze and capture all current positions from React Flow nodes
         const currentNodes = reactFlow.getNodes();
@@ -533,19 +565,18 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           }
         });
         setCustomPositions(newPositions);
-        const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-        saveStoredPositions(famId, direction, newPositions);
-        showToast("Tree layout fixed! Positions locked.");
+        syncPositionsToCloud(famId, direction, newPositions, true);
+        showToast(isLiveDb ? "Tree layout fixed & synced to cloud!" : "Tree layout fixed! Positions locked.");
       } else {
         showToast("Arrange mode enabled. Drag cards to align your tree, then click 'Fix Layout'.");
       }
       return next;
     });
-  }, [reactFlow, familyData.familyInfo, direction, showToast]);
+  }, [canEdit, reactFlow, familyData.familyInfo, direction, syncPositionsToCloud, isLiveDb, showToast]);
 
   // Handle Drag Stop: record new position and auto-center any secondary union heart node
   const handleNodeDragStop = useCallback((event, node) => {
-    if (isLayoutFixed) return;
+    if (isLayoutFixed || !canEdit) return;
 
     setCustomPositions(prev => {
       const next = {
@@ -602,22 +633,26 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       }
 
       const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-      saveStoredPositions(famId, direction, next);
+      syncPositionsToCloud(famId, direction, next, isLayoutFixed);
       return next;
     });
-  }, [isLayoutFixed, familyData.unions, familyData.familyInfo, nodes, direction, setNodes]);
+  }, [isLayoutFixed, canEdit, familyData.unions, familyData.familyInfo, nodes, direction, setNodes, syncPositionsToCloud]);
 
   // Reset to Auto Layout (clear custom positions and recalculate centered tree)
   const handleResetToAutoLayout = useCallback(() => {
     const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
     clearStoredPositions(famId);
     setCustomPositions({});
-    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, {});
+    if (isLiveDb && isMongoId(famId) && canEdit) {
+      familyAPI.updateLayout(famId, { direction: 'vertical', positions: {}, isLayoutFixed: true }).catch(() => {});
+      familyAPI.updateLayout(famId, { direction: 'horizontal', positions: {}, isLayoutFixed: true }).catch(() => {});
+    }
+    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, {}, canEdit);
     setTimeout(() => {
       reactFlow.fitView({ padding: 0.2, duration: 600 });
     }, 100);
     showToast("Reset to automatic centered layout.");
-  }, [familyData, direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode, refreshLayout, reactFlow, showToast]);
+  }, [familyData, direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode, canEdit, isLiveDb, refreshLayout, reactFlow, showToast]);
 
   // Keep stable refs to avoid re-render feedback loops
   const refreshLayoutRef = useRef(refreshLayout);
@@ -639,13 +674,32 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       const res = await familyAPI.getCompleteTree(familyId, includeArchived);
       if (res.success && res.family) {
         const normalized = normalizeData(res, user?._id || user?.id);
+        normalized.familyInfo.layoutPositions = res.family.layoutPositions || { vertical: {}, horizontal: {} };
+        normalized.familyInfo.isLayoutFixed = res.family.isLayoutFixed;
+
+        const resolvedRole =
+          res.currentUserRole ||
+          (res.family.createdBy?.toString() === (user?._id || user?.id)?.toString() ? 'owner' : 'viewer');
+        setCurrentUserRole(resolvedRole);
+        const effectiveCanEdit = resolvedRole !== 'viewer' && privacyMode !== 'viewer';
+
         setFamilyData(normalized);
         setIsLiveDb(true);
 
         const famId = (res.family?._id || res.family?.id || familyId).toString();
-        const savedPositions = positionsOverride !== null
-          ? positionsOverride
-          : loadSavedPositions(famId, directionRef.current);
+        const dirKey = directionRef.current === 'horizontal' ? 'horizontal' : 'vertical';
+        const cloudPositions = res.family.layoutPositions?.[dirKey] || {};
+        const hasCloudPositions = cloudPositions && Object.keys(cloudPositions).length > 0;
+        const savedPositions =
+          positionsOverride !== null
+            ? positionsOverride
+            : hasCloudPositions
+              ? cloudPositions
+              : loadSavedPositions(famId, dirKey);
+
+        if (hasCloudPositions) {
+          saveStoredPositions(famId, dirKey, cloudPositions);
+        }
         setCustomPositions(savedPositions);
 
         refreshLayoutRef.current(
@@ -655,14 +709,53 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           undefined,
           undefined,
           undefined,
-          savedPositions
+          savedPositions,
+          effectiveCanEdit
         );
 
-        // Fetch activity logs for this family
+        // Fetch activity logs, collaborators, and pending invitations in parallel
         try {
-          const actRes = await activityAPI.getActivityLogs(familyId);
-          if (actRes.success && actRes.logs) {
-            setActivities(actRes.logs);
+          const [actRes, memRes, invRes] = await Promise.allSettled([
+            activityAPI.getActivityLogs(familyId),
+            familyAPI.getMemberships(familyId),
+            resolvedRole === 'owner' || resolvedRole === 'editor'
+              ? invitationAPI.getFamilyInvitations(familyId)
+              : Promise.resolve({ success: true, invitations: [] }),
+          ]);
+
+          if (actRes.status === 'fulfilled' && actRes.value?.success && actRes.value.logs) {
+            setActivities(actRes.value.logs);
+          }
+
+          if (memRes.status === 'fulfilled' && memRes.value?.success && Array.isArray(memRes.value.memberships)) {
+            const myId = (user?._id || user?.id || '').toString();
+            setCollaborators(
+              memRes.value.memberships.map(m => {
+                const uObj = m.userId || {};
+                const uId = (uObj._id || uObj.id || '').toString();
+                return {
+                  id: m._id,
+                  userId: uId,
+                  name: uObj.name || 'Family Member',
+                  email: uObj.email || '',
+                  avatarUrl: uObj.avatarUrl || '',
+                  role: m.role,
+                  isYou: Boolean(myId && uId === myId),
+                };
+              })
+            );
+          }
+
+          if (invRes.status === 'fulfilled' && invRes.value?.success && Array.isArray(invRes.value.invitations)) {
+            setPendingInvites(
+              invRes.value.invitations.map(inv => ({
+                id: inv._id,
+                email: inv.invitedEmail,
+                role: inv.role,
+                claimedMemberId: inv.claimedMemberId?._id || inv.claimedMemberId || null,
+                sentTime: inv.createdAt ? new Date(inv.createdAt).toLocaleDateString() : 'recently',
+              }))
+            );
           }
         } catch (e) {}
 
@@ -801,37 +894,108 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     initConnection();
   }, [isDemoMode, user, loadFamilyFromDb, showToast]);
 
-  // Sync layout on direction/privacy/collapse change
+  // Sync layout on direction/privacy/collapse/role change
   useEffect(() => {
     const famId = familyData.familyInfo?._id || familyData.familyInfo?.id || 'default';
-    const dirPositions = loadSavedPositions(famId, direction);
+    const dirKey = direction === 'horizontal' ? 'horizontal' : 'vertical';
+    const cloudPos = familyData.familyInfo?.layoutPositions?.[dirKey] || {};
+    const dirPositions = Object.keys(cloudPos).length > 0 ? cloudPos : loadSavedPositions(famId, direction);
     setCustomPositions(dirPositions);
-    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, dirPositions);
-  }, [direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode]);
+    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, dirPositions, canEdit);
+  }, [direction, focusMemberId, collapsedUnionIds, collapsedMemberIds, privacyMode, canEdit]);
 
-  // Sync active selection highlights onto nodes without recalculating layout
+  // Global Cmd+K / Ctrl+K shortcut to open Command Palette search
+  useEffect(() => {
+    const handleGlobalKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, []);
+
+  // Sync active selection & relationship path highlights onto nodes/edges without recalculating layout
   useEffect(() => {
     const selMemId = selectedMember?.id || null;
     const selUnionId = selectedUnion?.id || null;
+    const hlMembers = highlightedPath ? new Set(highlightedPath.pathMemberIds || []) : null;
+    const hlEdges = highlightedPath ? new Set(highlightedPath.pathEdgeIds || []) : null;
+    const hlUnions = highlightedPath ? new Set(highlightedPath.pathUnionIds || []) : null;
+
     setNodes(nds =>
       nds.map(n => {
-        if (n.type === 'coupleNode' || n.type === 'memberNode') {
-          if (n.data?.selectedMemberId === selMemId && n.data?.selectedUnionId === selUnionId) {
-            return n;
-          }
+        if (n.type === 'coupleNode') {
+          const p1In = Boolean(hlMembers?.has(n.data?.partner1?.id));
+          const p2In = Boolean(hlMembers?.has(n.data?.partner2?.id));
+          const isDimmed = Boolean(hlMembers && !p1In && !p2In);
           return {
             ...n,
             data: {
               ...n.data,
+              canEdit,
               selectedMemberId: selMemId,
               selectedUnionId: selUnionId,
+              highlightedMemberIds: hlMembers,
+              isPathDimmed: isDimmed,
             },
+          };
+        }
+        if (n.type === 'memberNode') {
+          const isInPath = Boolean(hlMembers?.has(n.id));
+          const isDimmed = Boolean(hlMembers && !isInPath);
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              canEdit,
+              selectedMemberId: selMemId,
+              selectedUnionId: selUnionId,
+              isPathHighlighted: isInPath,
+              isPathDimmed: isDimmed,
+            },
+          };
+        }
+        if (n.type === 'unionNode') {
+          const isDimmed = Boolean(hlUnions && !hlUnions.has(n.id));
+          return {
+            ...n,
+            style: isDimmed ? { opacity: 0.35 } : undefined,
           };
         }
         return n;
       })
     );
-  }, [selectedMember, selectedUnion, setNodes]);
+
+    setEdges(eds =>
+      eds.map(edge => {
+        if (!hlEdges) {
+          if (!edge.data?.originalStyle) return edge;
+          return {
+            ...edge,
+            animated: false,
+            style: edge.data.originalStyle,
+          };
+        }
+
+        const originalStyle = edge.data?.originalStyle || edge.style || { stroke: '#64748b', strokeWidth: 2 };
+        const isHighlightedEdge = hlEdges.has(edge.id) || (hlUnions && Array.from(hlUnions).some(uId => edge.id.includes(uId)));
+
+        return {
+          ...edge,
+          animated: isHighlightedEdge,
+          data: {
+            ...edge.data,
+            originalStyle,
+          },
+          style: isHighlightedEdge
+            ? { ...originalStyle, stroke: '#f59e0b', strokeWidth: 3.5 }
+            : { ...originalStyle, opacity: 0.2 },
+        };
+      })
+    );
+  }, [selectedMember, selectedUnion, highlightedPath, canEdit, setNodes, setEdges]);
 
   // Handle Node Clicks
   const handleNodeClick = useCallback((event, node) => {
@@ -1251,31 +1415,123 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
     if (!changed) return null;
     setCustomPositions(nextPos);
-    saveStoredPositions(famId, direction, nextPos);
+    syncPositionsToCloud(famId, direction, nextPos, isLayoutFixed);
     return nextPos;
-  }, [customPositions, direction, nodes]);
+  }, [customPositions, direction, nodes, isLayoutFixed, syncPositionsToCloud]);
 
-  // Handle Quick Add Submission (PERSISTED TO MONGODB!)
-  const handleAddMember = useCallback(async ({ targetMemberId, mode, newMemberData, childRelationType, partnerUnionStatus }) => {
+  // Update Union (Edit marriage status, dates, notes)
+  const handleUpdateUnion = useCallback(async (unionId, updates) => {
+    const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
+
+    if (isLiveDb && isMongoId(unionId) && isMongoId(currentFamId)) {
+      try {
+        await unionAPI.updateUnion(unionId, updates);
+        await loadFamilyFromDb(currentFamId);
+        setSelectedUnion(prev => (prev && prev.id === unionId ? { ...prev, ...updates } : prev));
+        showToast('Union details updated & saved to database!');
+        return;
+      } catch (err) {
+        showToast(`Could not update union: ${err.message}`);
+        return;
+      }
+    }
+
+    setFamilyData(prev => {
+      const updatedUnions = prev.unions.map(u => (u.id === unionId ? { ...u, ...updates } : u));
+      const updated = { ...prev, unions: updatedUnions };
+      refreshLayout(direction, focusMemberId, updated, collapsedUnionIds, collapsedMemberIds, privacyMode, null, canEdit);
+      return updated;
+    });
+    setSelectedUnion(prev => (prev && prev.id === unionId ? { ...prev, ...updates } : prev));
+    showToast('Union details updated!');
+  }, [
+    isLiveDb,
+    familyData,
+    loadFamilyFromDb,
+    direction,
+    focusMemberId,
+    collapsedUnionIds,
+    collapsedMemberIds,
+    privacyMode,
+    canEdit,
+    refreshLayout,
+    showToast,
+  ]);
+
+  // Unlink / Split Union back into separate cards
+  const handleDeleteUnion = useCallback(async (unionId, keepParentId) => {
+    const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
+
+    if (isLiveDb && isMongoId(unionId) && isMongoId(currentFamId)) {
+      try {
+        await unionAPI.deleteUnion(unionId, keepParentId);
+        await loadFamilyFromDb(currentFamId);
+        setSelectedUnion(null);
+        showToast('Couple unlinked into separate cards.');
+        return;
+      } catch (err) {
+        showToast(`Could not unlink union: ${err.message}`);
+        return;
+      }
+    }
+
+    setFamilyData(prev => {
+      const targetU = prev.unions.find(u => u.id === unionId);
+      const fallbackParent = keepParentId || targetU?.partner1Id;
+      const updatedUnions = prev.unions.filter(u => u.id !== unionId);
+      const updatedRelationships = prev.relationships.map(r =>
+        r.unionId === unionId ? { ...r, unionId: null, singleParentId: fallbackParent } : r
+      );
+      const updated = { ...prev, unions: updatedUnions, relationships: updatedRelationships };
+      refreshLayout(direction, focusMemberId, updated, collapsedUnionIds, collapsedMemberIds, privacyMode, null, canEdit);
+      return updated;
+    });
+    setSelectedUnion(null);
+    showToast('Couple unlinked into separate cards.');
+  }, [
+    isLiveDb,
+    familyData,
+    loadFamilyFromDb,
+    direction,
+    focusMemberId,
+    collapsedUnionIds,
+    collapsedMemberIds,
+    privacyMode,
+    canEdit,
+    refreshLayout,
+    showToast,
+  ]);
+
+  // Handle Quick Add / Link Existing Submission (PERSISTED TO MONGODB!)
+  const handleAddMember = useCallback(async ({ targetMemberId, mode, newMemberData, existingMemberId, childRelationType, partnerUnionStatus }) => {
     const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
 
     if (isLiveDb && isMongoId(currentFamId)) {
       try {
-        // 1. Add Member in MongoDB
-        const memberRes = await memberAPI.addMember({
-          familyId: currentFamId,
-          ...newMemberData,
-          generation: mode === 'root'
-            ? 1
-            : mode === 'parent'
-            ? (quickAddConfig.targetMember?.generation || 2) - 1
-            : mode === 'child'
-            ? (quickAddConfig.targetMember?.generation || 1) + 1
-            : quickAddConfig.targetMember?.generation || 2,
-        });
+        let newMemberId;
+        let displayFirstName = newMemberData?.firstName || 'Member';
 
-        const newDbMember = memberRes.member;
-        const newMemberId = newDbMember._id.toString();
+        if (existingMemberId && isMongoId(existingMemberId)) {
+          newMemberId = existingMemberId;
+          const existingObj = familyData.members.find(m => m.id === existingMemberId);
+          displayFirstName = existingObj?.firstName || 'Member';
+        } else {
+          // 1. Add New Member in MongoDB
+          const memberRes = await memberAPI.addMember({
+            familyId: currentFamId,
+            ...newMemberData,
+            generation: mode === 'root'
+              ? 1
+              : mode === 'parent'
+              ? (quickAddConfig.targetMember?.generation || 2) - 1
+              : mode === 'child'
+              ? (quickAddConfig.targetMember?.generation || 1) + 1
+              : quickAddConfig.targetMember?.generation || 2,
+          });
+          newMemberId = memberRes.member._id.toString();
+          displayFirstName = memberRes.member.firstName;
+        }
+
         let nextCustomPositions = null;
 
         if (mode === 'partner' && isMongoId(targetMemberId)) {
@@ -1296,7 +1552,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               newUnionId: createdUnionId,
             });
           }
-          logActivity('UNION_CREATED', `Added partner ${newDbMember.firstName}`);
+          logActivity('UNION_CREATED', `Linked partner ${displayFirstName}`);
         } else if (mode === 'child' && isMongoId(targetMemberId)) {
           // 3. Link child in MongoDB (prefer explicit targetUnion if triggered from CoupleCardNode)
           const targetUnion =
@@ -1351,7 +1607,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               siblingVisualIds: siblingIds,
             });
           }
-          logActivity('RELATIONSHIP_CREATED', `Added ${newDbMember.firstName} as ${childRelationType || 'biological'} child`);
+          logActivity('RELATIONSHIP_CREATED', `Linked ${displayFirstName} as ${childRelationType || 'biological'} child`);
         } else if (mode === 'parent' && isMongoId(targetMemberId)) {
           // Check if targetMember ALREADY has an existing single parent
           const existingParentRels = familyData.relationships.filter(
@@ -1397,7 +1653,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               existingParentId,
             });
 
-            logActivity('UNION_CREATED', `Linked parents ${existingParent?.firstName} & ${newDbMember.firstName} in marriage for ${quickAddConfig.targetMember?.firstName}`);
+            logActivity('UNION_CREATED', `Linked parents ${existingParent?.firstName} & ${displayFirstName} in marriage for ${quickAddConfig.targetMember?.firstName}`);
           } else {
             await relationshipAPI.addRelationship({
               familyId: currentFamId,
@@ -1405,24 +1661,29 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               childId: targetMemberId,
               relationshipType: 'biological',
             });
-            logActivity('RELATIONSHIP_CREATED', `Added parent ${newDbMember.firstName}`);
+            logActivity('RELATIONSHIP_CREATED', `Linked parent ${displayFirstName}`);
           }
         } else if (mode === 'root') {
-          logActivity('MEMBER_CREATED', `Added first member ${newDbMember.firstName}`);
+          logActivity('MEMBER_CREATED', `Added first member ${displayFirstName}`);
         }
 
         // Re-fetch clean state from MongoDB
         await loadFamilyFromDb(currentFamId, true, nextCustomPositions);
-        showToast(`✅ Added ${newDbMember.firstName} & saved to MongoDB database!`);
+        showToast(existingMemberId ? `🔗 Linked ${displayFirstName} & saved to database!` : `✅ Added ${displayFirstName} & saved to database!`);
         return;
       } catch (err) {
+        if (existingMemberId) {
+          showToast(`⚠️ ${err.message || 'Could not link existing member.'}`);
+          return;
+        }
         console.warn("DB add member failed, falling back to local state:", err);
       }
     }
 
     // Local / Offline fallback
-    const newMemberId = `mem_${Date.now()}`;
-    const newMember = {
+    const existingObj = existingMemberId ? familyData.members.find(m => m.id === existingMemberId) : null;
+    const newMemberId = existingObj ? existingObj.id : `mem_${Date.now()}`;
+    const newMember = existingObj || {
       ...newMemberData,
       id: newMemberId,
       isDeleted: false,
@@ -1436,7 +1697,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     };
 
     setFamilyData(prev => {
-      const updatedMembers = [...prev.members, newMember];
+      const updatedMembers = existingObj ? prev.members : [...prev.members, newMember];
       let updatedUnions = [...prev.unions];
       let updatedRelationships = [...prev.relationships];
       let nextCustomPositions = null;
@@ -1444,24 +1705,31 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       if (mode === 'root') {
         logActivity('MEMBER_CREATED', `Added first member ${newMember.firstName}`);
       } else if (mode === 'partner') {
-        const newUnionId = `union_${Date.now()}`;
-        updatedUnions.push({
-          id: newUnionId,
-          partner1Id: targetMemberId,
-          partner2Id: newMemberId,
-          status: partnerUnionStatus || 'married',
-          marriageDate: null,
-          divorceDate: null,
-          notes: 'Added via quick add',
-        });
-        nextCustomPositions = updateCustomPositionsAfterAdd({
-          famId: currentFamId,
-          mode: 'partner',
-          targetMemberId,
-          newMemberId,
-          newUnionId,
-        });
-        logActivity('UNION_CREATED', `Added partner ${newMember.firstName} for ${quickAddConfig.targetMember?.firstName}`);
+        const dup = prev.unions.some(
+          u =>
+            (u.partner1Id === targetMemberId && u.partner2Id === newMemberId) ||
+            (u.partner1Id === newMemberId && u.partner2Id === targetMemberId)
+        );
+        if (!dup && targetMemberId !== newMemberId) {
+          const newUnionId = `union_${Date.now()}`;
+          updatedUnions.push({
+            id: newUnionId,
+            partner1Id: targetMemberId,
+            partner2Id: newMemberId,
+            status: partnerUnionStatus || 'married',
+            marriageDate: null,
+            divorceDate: null,
+            notes: 'Added via quick add',
+          });
+          nextCustomPositions = updateCustomPositionsAfterAdd({
+            famId: currentFamId,
+            mode: 'partner',
+            targetMemberId,
+            newMemberId,
+            newUnionId,
+          });
+          logActivity('UNION_CREATED', `Linked partner ${newMember.firstName} for ${quickAddConfig.targetMember?.firstName}`);
+        }
       } else if (mode === 'child') {
         const targetUnion =
           quickAddConfig.targetUnion ||
@@ -1512,13 +1780,13 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
             siblingVisualIds: siblingIds,
           });
         }
-        logActivity('RELATIONSHIP_CREATED', `Added ${newMember.firstName} as ${childRelationType || 'biological'} child`);
+        logActivity('RELATIONSHIP_CREATED', `Linked ${newMember.firstName} as ${childRelationType || 'biological'} child`);
       } else if (mode === 'parent') {
         const existingSingleParentRel = prev.relationships.find(
           r => r.childId === targetMemberId && r.singleParentId && !r.isDeleted
         );
 
-        if (existingSingleParentRel) {
+        if (existingSingleParentRel && existingSingleParentRel.singleParentId !== newMemberId) {
           const existingParentId = existingSingleParentRel.singleParentId;
           const newUnionId = `union_${Date.now()}`;
           const existingParent = prev.members.find(m => m.id === existingParentId);
@@ -1557,7 +1825,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
             childId: targetMemberId,
             relationshipType: 'biological',
           });
-          logActivity('RELATIONSHIP_CREATED', `Added parent ${newMember.firstName} for ${quickAddConfig.targetMember?.firstName}`);
+          logActivity('RELATIONSHIP_CREATED', `Linked parent ${newMember.firstName} for ${quickAddConfig.targetMember?.firstName}`);
         }
       }
 
@@ -1568,8 +1836,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         relationships: updatedRelationships,
       };
 
-      refreshLayout(direction, focusMemberId, updated, collapsedUnionIds, collapsedMemberIds, privacyMode, nextCustomPositions);
-      showToast(`Added ${newMember.firstName}`);
+      refreshLayout(direction, focusMemberId, updated, collapsedUnionIds, collapsedMemberIds, privacyMode, nextCustomPositions, canEdit);
+      showToast(existingObj ? `Linked ${newMember.firstName}` : `Added ${newMember.firstName}`);
       return updated;
     });
   }, [
@@ -1583,14 +1851,43 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    canEdit,
     refreshLayout,
     updateCustomPositionsAfterAdd,
     logActivity,
     showToast,
   ]);
 
-  // Collaboration Handlers
-  const handleSendInvite = useCallback(({ email, role, claimedMemberId }) => {
+  // Collaboration Handlers (Wired to MongoDB with Demo Fallback)
+  const handleSendInvite = useCallback(async ({ email, role, claimedMemberId }) => {
+    const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
+
+    if (isLiveDb && isMongoId(currentFamId)) {
+      const res = await invitationAPI.sendInvitation({
+        familyId: currentFamId,
+        invitedEmail: email,
+        role,
+        claimedMemberId: claimedMemberId || null,
+      });
+      if (res.invitation) {
+        const invEntry = {
+          id: res.invitation._id,
+          email: res.invitation.invitedEmail,
+          role: res.invitation.role,
+          claimedMemberId: res.invitation.claimedMemberId,
+          sentTime: 'Just now',
+        };
+        setPendingInvites(prev => [invEntry, ...prev]);
+      }
+      const inviteLink = res.rawToken
+        ? `${window.location.origin}/invite/${res.rawToken}`
+        : res.inviteLink;
+      showToast(`Invitation link created for ${email}`);
+      return { ...res, inviteLink };
+    }
+
+    const mockToken = Math.random().toString(36).substring(2, 15);
+    const link = `${window.location.origin}/invite/${mockToken}`;
     const newInvite = {
       id: `inv_${Date.now()}`,
       email,
@@ -1600,13 +1897,33 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     };
     setPendingInvites(prev => [newInvite, ...prev]);
     logActivity('INVITATION_SENT', `Sent ${role} invitation to ${email}`);
-  }, [logActivity]);
+    return { inviteLink: link };
+  }, [isLiveDb, familyData.familyInfo, logActivity, showToast]);
 
-  const handleRevokeInvite = useCallback((inviteId) => {
+  const handleRevokeInvite = useCallback(async (inviteId) => {
+    if (isLiveDb && isMongoId(inviteId)) {
+      try {
+        await invitationAPI.revokeInvitation(inviteId);
+        showToast('Invitation revoked.');
+      } catch (err) {
+        showToast(err.message || 'Could not revoke invitation');
+        return;
+      }
+    }
     setPendingInvites(prev => prev.filter(inv => inv.id !== inviteId));
-  }, []);
+  }, [isLiveDb, showToast]);
 
-  const handleUpdateRole = useCallback((collaboratorId, newRole) => {
+  const handleUpdateRole = useCallback(async (collaboratorId, newRole) => {
+    const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
+    if (isLiveDb && isMongoId(currentFamId) && isMongoId(collaboratorId)) {
+      try {
+        await familyAPI.updateMembershipRole(currentFamId, collaboratorId, newRole);
+        showToast(`Collaborator role updated to ${newRole}.`);
+      } catch (err) {
+        showToast(err.message || 'Failed to update role');
+        return;
+      }
+    }
     setCollaborators(prev =>
       prev.map(c => (c.id === collaboratorId ? { ...c, role: newRole } : c))
     );
@@ -1614,15 +1931,25 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     if (target) {
       logActivity('PROFILE_CLAIMED', `Updated ${target.name}'s role to ${newRole}`);
     }
-  }, [collaborators, logActivity]);
+  }, [isLiveDb, familyData.familyInfo, collaborators, logActivity, showToast]);
 
-  const handleRemoveCollaborator = useCallback((collaboratorId) => {
+  const handleRemoveCollaborator = useCallback(async (collaboratorId) => {
+    const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
+    if (isLiveDb && isMongoId(currentFamId) && isMongoId(collaboratorId)) {
+      try {
+        await familyAPI.removeMembership(currentFamId, collaboratorId);
+        showToast('Collaborator removed.');
+      } catch (err) {
+        showToast(err.message || 'Failed to remove collaborator');
+        return;
+      }
+    }
     const target = collaborators.find(c => c.id === collaboratorId);
     setCollaborators(prev => prev.filter(c => c.id !== collaboratorId));
     if (target) {
       logActivity('PROFILE_CLAIMED', `Removed collaborator ${target.name}`);
     }
-  }, [collaborators, logActivity]);
+  }, [isLiveDb, familyData.familyInfo, collaborators, logActivity, showToast]);
 
   const focusedMemberObj = useMemo(() => {
     return focusMemberId ? familyData.members.find(m => m.id === focusMemberId) : null;
@@ -1640,8 +1967,19 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     return activeMembersList.filter(m => !m.userId);
   }, [activeMembersList]);
 
+  const currentUserMemberId = useMemo(() => {
+    const activeUId = (user?._id || user?.id || familyData.currentUserId || '').toString();
+    const match = activeMembersList.find(m => m.userId && m.userId.toString() === activeUId);
+    return match?.id || null;
+  }, [activeMembersList, user, familyData.currentUserId]);
+
+  const upcomingMilestonesCount = useMemo(() => {
+    const list = computeFamilyMilestones(familyData.members, familyData.unions);
+    return list.filter(item => item.daysUntil <= 30).length;
+  }, [familyData.members, familyData.unions]);
+
   return (
-    <div className="relative w-screen h-screen bg-slate-50 text-slate-900 overflow-hidden font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="fixed inset-0 w-full h-[100dvh] bg-slate-50 dark:bg-[#07090e] text-slate-900 overflow-hidden font-['Plus_Jakarta_Sans',sans-serif]">
       {/* Floating Controls Bar */}
       <TreeControls
         direction={direction}
@@ -1683,11 +2021,33 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         isLayoutFixed={isLayoutFixed}
         onToggleFixLayout={handleToggleFixLayout}
         onResetToAutoLayout={handleResetToAutoLayout}
+        canEdit={canEdit}
+        userRole={currentUserRole}
+        isActualViewerRole={isActualViewerRole}
+        onOpenRelationFinder={() => {
+          setRelationTargetBId(null);
+          setIsRelationFinderOpen(true);
+        }}
+        onOpenMilestones={() => setIsMilestonesOpen(true)}
+        upcomingMilestonesCount={upcomingMilestonesCount}
       />
+
+      {/* Highlighted Relationship Path Banner */}
+      {highlightedPath && (
+        <div className="fixed top-[4.5rem] sm:top-20 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-1.5rem)] bg-amber-500 text-slate-950 px-3.5 sm:px-4 py-2 rounded-2xl shadow-xl border border-amber-300 flex items-center gap-2 sm:gap-3 text-xs font-bold animate-in slide-in-from-top-3">
+          <span className="truncate">✨ {highlightedPath.label}</span>
+          <button
+            onClick={() => setHighlightedPath(null)}
+            className="px-2 py-0.5 rounded-lg bg-slate-950/15 hover:bg-slate-950/25 text-slate-950 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       {/* Toast Notification for MongoDB persistence feedback */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-2.5 text-xs font-semibold animate-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-24 md:bottom-6 right-3 md:right-6 z-50 max-w-[calc(100vw-1.5rem)] bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-2.5 text-xs font-semibold animate-in slide-in-from-bottom-3 duration-200">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
           <span>{toastMessage}</span>
         </div>
@@ -1696,29 +2056,33 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       {/* Empty State Banner when family tree has 0 members */}
       {activeMembersList.length === 0 && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-          <div className="bg-white/95 backdrop-blur-md p-8 rounded-3xl border border-slate-200/90 shadow-2xl max-w-sm text-center pointer-events-auto animate-in zoom-in-95">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mx-auto mb-3 text-2xl shadow-sm">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-8 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-sm text-center pointer-events-auto animate-in zoom-in-95">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center mx-auto mb-3 text-2xl shadow-sm">
               🌱
             </div>
-            <h3 className="text-base font-bold text-slate-900 mb-1">{familyData.familyInfo.familyName}</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">{familyData.familyInfo.familyName}</h3>
             {familyData.familyInfo.familyCode && (
-              <p className="text-[11px] font-mono text-indigo-700 font-bold mb-2 bg-indigo-50 px-2.5 py-0.5 rounded-full inline-block border border-indigo-200">
+              <p className="text-[11px] font-mono text-indigo-700 dark:text-indigo-300 font-bold mb-2 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full inline-block border border-indigo-200 dark:border-indigo-800">
                 Family ID: {familyData.familyInfo.familyCode}
               </p>
             )}
-            <p className="text-xs text-slate-500 mb-5">
-              This family tree structure is ready in your database. Add your first member, or join an existing tree with a Family ID.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+              {canEdit
+                ? 'This family tree structure is ready in your database. Add your first member, or join an existing tree with a Family ID.'
+                : 'This family tree has no members yet. Contact the tree owner to add members.'}
             </p>
             <div className="flex flex-col gap-2">
-              <button
-                onClick={() => handleTriggerQuickAdd(null, 'root')}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-xs shadow-md shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>+ Add First Member</span>
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => handleTriggerQuickAdd(null, 'root')}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-xs shadow-md shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>+ Add First Member</span>
+                </button>
+              )}
               <button
                 onClick={() => setIsJoinOpen(true)}
-                className="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer border border-indigo-200/60"
+                className="px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer border border-indigo-200/60 dark:border-indigo-800/60"
               >
                 <span>🔗 Or Join Tree with Family ID</span>
               </button>
@@ -1736,7 +2100,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
         onNodeDragStop={handleNodeDragStop}
-        nodesDraggable={!isLayoutFixed}
+        nodesDraggable={!isLayoutFixed && canEdit}
         nodesConnectable={false}
         elementsSelectable={true}
         panOnDrag={true}
@@ -1766,7 +2130,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           nodeBorderRadius={6}
           maskColor={isDark ? "rgba(7, 9, 14, 0.75)" : "rgba(241, 245, 249, 0.7)"}
           style={{ width: 180, height: 110 }}
-          className="!bottom-6 !left-6 !w-[180px] !h-[110px] !m-0 !bg-white/95 dark:!bg-slate-900/95 !border !border-slate-200/90 dark:!border-slate-800 !rounded-2xl !shadow-lg !overflow-hidden backdrop-blur-md z-10"
+          className="!hidden md:!block !bottom-6 !left-6 !w-[180px] !h-[110px] !m-0 !bg-white/95 dark:!bg-slate-900/95 !border !border-slate-200/90 dark:!border-slate-800 !rounded-2xl !shadow-lg !overflow-hidden backdrop-blur-md z-10"
           zoomable
           pannable
         />
@@ -1787,6 +2151,11 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onQuickAdd={handleTriggerQuickAdd}
         onEditProfile={(m) => setEditingMember(m)}
         onSoftDeleteMember={handleSoftDeleteMember}
+        onFindRelationship={(m) => {
+          setRelationTargetBId(m?.id || null);
+          setIsRelationFinderOpen(true);
+        }}
+        canEdit={canEdit}
       />
 
       {/* Edit Member Profile Modal */}
@@ -1855,7 +2224,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         collaborators={collaborators}
         onUpdateRole={handleUpdateRole}
         onRemoveCollaborator={handleRemoveCollaborator}
-        currentUserRole="owner"
+        currentUserRole={currentUserRole}
       />
 
       {/* Collaboration Activity Drawer */}
@@ -1865,13 +2234,42 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         activities={activities}
       />
 
-      {/* Union Details Dialog */}
+      {/* Upcoming Birthdays & Anniversaries Drawer */}
+      <MilestonesDrawer
+        isOpen={isMilestonesOpen}
+        onClose={() => setIsMilestonesOpen(false)}
+        members={familyData.members}
+        unions={familyData.unions}
+        onSelectMember={handleSelectFromSearch}
+      />
+
+      {/* Relationship Finder Modal */}
+      <RelationshipFinderModal
+        isOpen={isRelationFinderOpen}
+        onClose={() => setIsRelationFinderOpen(false)}
+        members={familyData.members}
+        unions={familyData.unions}
+        relationships={familyData.relationships}
+        currentUserMemberId={currentUserMemberId}
+        initialMemberBId={relationTargetBId}
+        onHighlightPath={(res) => {
+          setHighlightedPath(res);
+          showToast(`Highlighted relationship: ${res.label}`);
+        }}
+        onClearHighlight={() => setHighlightedPath(null)}
+        hasActiveHighlight={Boolean(highlightedPath)}
+      />
+
+      {/* Union Details / Edit / Unlink Dialog */}
       <UnionDetailsModal
         union={selectedUnion}
         allMembers={familyData.members}
         relationships={familyData.relationships}
         isOpen={Boolean(selectedUnion)}
         onClose={() => setSelectedUnion(null)}
+        onUpdateUnion={handleUpdateUnion}
+        onDeleteUnion={handleDeleteUnion}
+        canEdit={canEdit}
       />
 
       {/* Cmd + K Command Palette */}
@@ -1882,12 +2280,13 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onSelectMember={handleSelectFromSearch}
       />
 
-      {/* Quick Add Modal */}
+      {/* Quick Add / Link Existing Modal */}
       <QuickAddModal
         isOpen={quickAddConfig.isOpen}
         onClose={() => setQuickAddConfig({ isOpen: false, targetMember: null, targetUnion: null, mode: 'child' })}
         targetMember={quickAddConfig.targetMember}
         mode={quickAddConfig.mode}
+        allMembers={familyData.members}
         onAddMember={handleAddMember}
       />
     </div>

@@ -24,6 +24,7 @@ const activityLogSchema = new mongoose.Schema(
         'MEMBER_DELETED',
         'UNION_CREATED',
         'UNION_UPDATED',
+        'UNION_DELETED',
         'RELATIONSHIP_CREATED',
         'RELATIONSHIP_DELETED',
         'INVITATION_SENT',

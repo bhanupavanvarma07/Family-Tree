@@ -95,6 +95,16 @@ export const familyAPI = {
   deleteFamily: (id) => apiRequest(`/families/${id}`, { method: 'DELETE' }),
   getCompleteTree: (id, includeArchived = false) =>
     apiRequest(`/families/${id}/tree?includeArchived=${includeArchived}`),
+  updateLayout: (id, body) =>
+    apiRequest(`/families/${id}/layout`, { method: 'PUT', body: JSON.stringify(body) }),
+  getMemberships: (id) => apiRequest(`/families/${id}/memberships`),
+  updateMembershipRole: (id, membershipId, role) =>
+    apiRequest(`/families/${id}/memberships/${membershipId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    }),
+  removeMembership: (id, membershipId) =>
+    apiRequest(`/families/${id}/memberships/${membershipId}`, { method: 'DELETE' }),
 };
 
 // -------------------------------------------------------------
@@ -115,6 +125,18 @@ export const memberAPI = {
 export const unionAPI = {
   createUnion: (body) => apiRequest('/unions', { method: 'POST', body: JSON.stringify(body) }),
   updateUnion: (id, body) => apiRequest(`/unions/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteUnion: (id, keepParentId = null) => {
+    const qs = keepParentId ? `?keepParentId=${encodeURIComponent(keepParentId)}` : '';
+    return apiRequest(`/unions/${id}${qs}`, { method: 'DELETE' });
+  },
+};
+
+export const invitationAPI = {
+  sendInvitation: (body) => apiRequest('/invitations', { method: 'POST', body: JSON.stringify(body) }),
+  getFamilyInvitations: (familyId) => apiRequest(`/invitations?familyId=${familyId}`),
+  verifyInvitation: (token) => apiRequest(`/invitations/verify/${token}`),
+  acceptInvitation: (token) => apiRequest(`/invitations/accept/${token}`, { method: 'POST' }),
+  revokeInvitation: (id) => apiRequest(`/invitations/${id}`, { method: 'DELETE' }),
 };
 
 export const relationshipAPI = {

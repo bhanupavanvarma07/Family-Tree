@@ -9,10 +9,13 @@ function MemberCardNode({ data, selected }) {
   const isDeceased = !data.isAlive;
   const isVertical = data.direction !== 'horizontal';
   const isMemberSelected = selected || data.selectedMemberId === data.id;
+  const canEdit = data.canEdit !== false;
+  const isPathHighlighted = Boolean(data.isPathHighlighted);
+  const isPathDimmed = Boolean(data.isPathDimmed);
 
   const handleQuickAddClick = (e, mode) => {
     e.stopPropagation();
-    if (data.onQuickAdd) {
+    if (data.onQuickAdd && canEdit) {
       data.onQuickAdd(data, mode);
     }
   };
@@ -29,9 +32,12 @@ function MemberCardNode({ data, selected }) {
       className={cn(
         'group relative w-[250px] bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 cursor-pointer select-none',
         'shadow-[0_2px_8px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)] hover:shadow-[0_10px_25px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)]',
-        isMemberSelected
-          ? 'border-indigo-600 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
-          : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+        isPathHighlighted
+          ? 'border-amber-500 ring-4 ring-amber-400/35 shadow-amber-500/20'
+          : isMemberSelected
+            ? 'border-indigo-600 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
+            : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+        isPathDimmed && 'opacity-35',
         isDeceased && 'bg-slate-50/70 dark:bg-slate-900/60'
       )}
     >
@@ -87,35 +93,37 @@ function MemberCardNode({ data, selected }) {
         </button>
       )}
 
-      {/* Floating Hover Quick-Add Buttons */}
-      <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
-        {/* + Add Parent button on Top */}
-        <button
-          onClick={(e) => handleQuickAddClick(e, 'parent')}
-          title="Add Parent"
-          className="pointer-events-auto absolute -top-3.5 left-6 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md text-[11px] transition-transform"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
+      {/* Floating Hover Quick-Add Buttons (Hidden in Read-Only Viewer Mode) */}
+      {canEdit && (
+        <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+          {/* + Add Parent button on Top */}
+          <button
+            onClick={(e) => handleQuickAddClick(e, 'parent')}
+            title="Add Parent"
+            className="pointer-events-auto absolute -top-3.5 left-6 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-indigo-600 hover:scale-110 shadow-md text-[11px] transition-transform"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
 
-        {/* + Add Partner button on Right (converts this card into an attached couple card) */}
-        <button
-          onClick={(e) => handleQuickAddClick(e, 'partner')}
-          title="Add Partner (Attach Couple)"
-          className="pointer-events-auto absolute top-1/2 -right-3 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-rose-600 hover:scale-110 shadow-md text-[11px] transition-transform"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
+          {/* + Add Partner button on Right (converts this card into an attached couple card) */}
+          <button
+            onClick={(e) => handleQuickAddClick(e, 'partner')}
+            title="Add Partner (Attach Couple)"
+            className="pointer-events-auto absolute top-1/2 -right-3 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-rose-600 hover:scale-110 shadow-md text-[11px] transition-transform"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
 
-        {/* + Add Child button on Bottom */}
-        <button
-          onClick={(e) => handleQuickAddClick(e, 'child')}
-          title="Add Child"
-          className="pointer-events-auto absolute -bottom-3.5 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-emerald-600 hover:scale-110 shadow-md text-[11px] transition-transform"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-      </div>
+          {/* + Add Child button on Bottom */}
+          <button
+            onClick={(e) => handleQuickAddClick(e, 'child')}
+            title="Add Child"
+            className="pointer-events-auto absolute -bottom-3.5 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white flex items-center justify-center hover:bg-emerald-600 hover:scale-110 shadow-md text-[11px] transition-transform"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

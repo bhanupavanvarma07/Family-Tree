@@ -10,6 +10,19 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-flow': ['@xyflow/react'],
+          'vendor-elk': ['elkjs/lib/elk.bundled.js'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-three': ['three'],
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     open: false,

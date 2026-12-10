@@ -9,6 +9,7 @@ export default function FamilySwitcher({
   onOpenJoinModal,
   onDeleteFamily,
   isLiveDb = true,
+  currentUserRole = 'owner',
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -27,9 +28,9 @@ export default function FamilySwitcher({
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(prev => !prev)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/80 shadow-xs transition-colors cursor-pointer select-none"
+        className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/80 shadow-xs transition-colors cursor-pointer select-none"
       >
-        <span className="truncate max-w-[130px] sm:max-w-[200px]">
+        <span className="truncate max-w-[100px] sm:max-w-[200px]">
           {currentFamily?.familyName || 'Family Tree'}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
@@ -83,14 +84,14 @@ export default function FamilySwitcher({
 
                     <div className="flex items-center gap-1 shrink-0">
                       {isSelected && <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 mr-1" />}
-                      {onDeleteFamily && (
+                      {onDeleteFamily && currentUserRole === 'owner' && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             onDeleteFamily(fam._id || fam.id);
                           }}
                           title="Delete this tree from database"
-                          className="p-1 rounded text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors opacity-0 group-hover:opacity-100"
+                          className="p-1 rounded text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors sm:opacity-0 sm:group-hover:opacity-100"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

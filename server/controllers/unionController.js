@@ -52,7 +52,7 @@ export async function createUnion(req, res, next) {
       familyId,
       partner1Id,
       partner2Id,
-      status: ['married', 'divorced', 'separated', 'engaged', 'other'].includes(status) ? status : 'married',
+      status: ['married', 'divorced', 'separated', 'partner'].includes(status) ? status : 'married',
       marriageDate: marriageDate || null,
       divorceDate: divorceDate || null,
       notes: sanitizeString(notes || ''),
@@ -95,7 +95,7 @@ export async function updateUnion(req, res, next) {
     if (updates.notes !== undefined) {
       updates.notes = sanitizeString(updates.notes);
     }
-    if (updates.status && !['married', 'divorced', 'separated', 'engaged', 'other'].includes(updates.status)) {
+    if (updates.status && !['married', 'divorced', 'separated', 'partner'].includes(updates.status)) {
       delete updates.status;
     }
 
@@ -127,12 +127,26 @@ export async function deleteUnion(req, res, next) {
   try {
     const union = req.union; // Verified by requireUnionFamilyRole
     const unionId = union._id;
+    const { keepParentId, detachChildren } = req.query;
 
-    // Remove relationships that were connected through this union
-    await Promise.all([
-      Relationship.deleteMany({ unionId }),
-      FamilyUnion.findByIdAndDelete(unionId),
-    ]);
+    if (detachChildren === 'true') {
+      await Relationship.deleteMany({ unionId });
+    } else {
+      // Preserve parent-child links under one surviving single parent (defaults to partner1Id)
+      const fallbackParentId =
+        keepParentId &&
+        (keepParentId.toString() === union.partner1Id.toString() ||
+          keepParentId.toString() === union.partner2Id.toString())
+          ? keepParentId
+          : union.partner1Id;
+
+      await Relationship.updateMany(
+        { unionId },
+        { $set: { unionId: null, singleParentId: fallbackParentId } }
+      );
+    }
+
+    await FamilyUnion.findByIdAndDelete(unionId);
 
     try {
       await ActivityLog.create({
@@ -141,13 +155,13 @@ export async function deleteUnion(req, res, next) {
         action: 'UNION_DELETED',
         targetType: 'FamilyUnion',
         targetId: unionId.toString(),
-        summary: `Deleted union record and associated parent-child connections`,
+        summary: `Unlinked couple union record`,
       });
     } catch (e) {}
 
     res.json({
       success: true,
-      message: 'Union deleted successfully.',
+      message: 'Union unlinked successfully.',
     });
   } catch (error) {
     next(error);

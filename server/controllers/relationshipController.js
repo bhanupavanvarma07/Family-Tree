@@ -80,7 +80,7 @@ export async function addRelationship(req, res, next) {
       unionId: unionId || null,
       singleParentId: singleParentId || null,
       childId,
-      relationshipType: ['biological', 'adopted', 'foster', 'stepchild', 'other'].includes(relationshipType)
+      relationshipType: ['biological', 'adoptive', 'foster', 'guardian'].includes(relationshipType)
         ? relationshipType
         : 'biological',
     });

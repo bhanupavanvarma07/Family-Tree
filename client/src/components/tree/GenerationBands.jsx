@@ -12,7 +12,10 @@ export default function GenerationBands({ bands, direction, isVisible = true }) 
   const isVertical = direction === 'vertical';
 
   return (
-    <div className="absolute inset-0 pointer-events-none z-0 overflow-visible">
+    <div
+      style={{ zIndex: -1 }}
+      className="absolute inset-0 pointer-events-none overflow-visible"
+    >
       {bands.map((band, idx) => {
         const titleInfo = GEN_TITLES[band.generation] || {
           label: `Generation ${band.generation}`,

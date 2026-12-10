@@ -15,8 +15,11 @@ export default function InviteModal({
   const [role, setRole] = useState('editor');
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [generatedLink, setGeneratedLink] = useState('');
+  const [copied, setCopied] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inviteError, setInviteError] = useState('');
 
   if (!isOpen) return null;
 
@@ -41,24 +44,28 @@ export default function InviteModal({
     window.open(url, '_blank');
   };
 
-  if (!isOpen) return null;
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim()) return;
-
-    const mockToken = Math.random().toString(36).substring(2, 15);
-    const link = `${window.location.origin}/invite/${mockToken}`;
-    setGeneratedLink(link);
-
-    onSendInvite({
-      email: email.trim(),
-      role,
-      claimedMemberId: selectedMemberId || null,
-      link,
-    });
-
-    setEmail('');
+    if (!email.trim() || !onSendInvite) return;
+    setInviteError('');
+    setIsSubmitting(true);
+    try {
+      const result = await onSendInvite({
+        email: email.trim(),
+        role,
+        claimedMemberId: selectedMemberId || null,
+      });
+      if (result?.inviteLink) {
+        setGeneratedLink(result.inviteLink);
+      } else if (result?.rawToken) {
+        setGeneratedLink(`${window.location.origin}/invite/${result.rawToken}`);
+      }
+      setEmail('');
+    } catch (err) {
+      setInviteError(err.message || 'Could not generate invitation.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopy = () => {
@@ -197,12 +204,20 @@ export default function InviteModal({
               </div>
             </div>
 
+            {inviteError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 flex items-center gap-2 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{inviteError}</span>
+              </div>
+            )}
+
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md transition-colors"
+                disabled={isSubmitting}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md transition-colors disabled:opacity-60"
               >
-                Generate Invitation Link
+                {isSubmitting ? 'Generating...' : 'Generate Invitation Link'}
               </button>
             </div>
           </form>

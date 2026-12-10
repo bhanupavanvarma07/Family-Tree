@@ -296,6 +296,62 @@ export async function getCompleteTree(req, res, next) {
       members,
       unions,
       relationships,
+      currentUserRole: req.familyRole || (family.createdBy?.toString() === req.user._id.toString() ? 'owner' : 'viewer'),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/families/:id/layout (Persist cloud-synced arranged node positions & lock flag)
+export async function updateFamilyLayout(req, res, next) {
+  try {
+    const familyId = req.params.id;
+    const { direction = 'vertical', positions, isLayoutFixed } = req.body;
+
+    const family = await Family.findById(familyId);
+    if (!family) {
+      return res.status(404).json({ success: false, message: 'Family not found.' });
+    }
+
+    const dirKey = direction === 'horizontal' ? 'horizontal' : 'vertical';
+    const currentLayout = family.layoutPositions && typeof family.layoutPositions === 'object'
+      ? { ...family.layoutPositions }
+      : { vertical: {}, horizontal: {} };
+
+    if (positions !== undefined && positions !== null && typeof positions === 'object' && !Array.isArray(positions)) {
+      const sanitizedPositions = {};
+      Object.entries(positions).forEach(([nodeId, coord]) => {
+        if (
+          typeof nodeId === 'string' &&
+          nodeId.length <= 128 &&
+          coord &&
+          typeof coord.x === 'number' &&
+          typeof coord.y === 'number' &&
+          Number.isFinite(coord.x) &&
+          Number.isFinite(coord.y)
+        ) {
+          sanitizedPositions[nodeId] = {
+            x: Math.round(coord.x),
+            y: Math.round(coord.y),
+          };
+        }
+      });
+      currentLayout[dirKey] = sanitizedPositions;
+      family.layoutPositions = currentLayout;
+      family.markModified('layoutPositions');
+    }
+
+    if (typeof isLayoutFixed === 'boolean') {
+      family.isLayoutFixed = isLayoutFixed;
+    }
+
+    await family.save();
+
+    res.json({
+      success: true,
+      layoutPositions: family.layoutPositions,
+      isLayoutFixed: family.isLayoutFixed,
     });
   } catch (error) {
     next(error);
