@@ -29,18 +29,18 @@ const STEPS = [
   },
   {
     step: 3,
-    title: 'Connect Spouse',
-    desc: 'Link husband and wife with marriage ring',
+    title: 'Couple Card',
+    desc: 'Partners fuse into one attached card (or link an existing member)',
   },
   {
     step: 4,
-    title: 'Add Next Generation',
-    desc: 'Auto-layout arranges children cleanly',
+    title: 'Center Children',
+    desc: 'Auto-layout aligns children right below the couple',
   },
   {
     step: 5,
-    title: 'Share Family ID',
-    desc: 'Relatives join and collaborate instantly',
+    title: 'Invite & Relate',
+    desc: 'Share ?join links with roles & view Telugu/English relations',
   },
 ];
 
@@ -304,7 +304,7 @@ export default function ProjectPreview3D() {
             </motion.div>
           )}
 
-          {/* STEP 3: Couple Linked (Surya Raju + Ahalya Devi with Marriage Ring) */}
+          {/* STEP 3: Attached Couple Card (Surya Raju ♥ Ahalya Devi) */}
           {currentStep === 2 && (
             <motion.div
               initial={{ opacity: 0, y: 15 }}
@@ -312,60 +312,60 @@ export default function ProjectPreview3D() {
               exit={{ opacity: 0 }}
               className="z-10 flex flex-col items-center"
             >
-              <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 relative">
-                {/* Husband Card */}
-                <div className="w-44 sm:w-52 p-3 sm:p-3.5 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-xl text-left">
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                className="inline-flex items-center rounded-2xl bg-white/95 border border-indigo-200 text-slate-900 shadow-2xl overflow-hidden max-w-full"
+              >
+                {/* Husband Half */}
+                <div className="w-40 sm:w-48 p-3 sm:p-3.5 text-left border-r border-slate-100">
                   <div className="h-1.5 w-full rounded-t-xl bg-gradient-to-r from-blue-400 to-indigo-500 mb-2 -mt-3.5 -mx-3.5" />
                   <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0">
                       👴
                     </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-950">Surya Raju</h4>
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-xs text-slate-950 truncate">Surya Raju</h4>
                       <p className="text-[10px] text-slate-500">b. 1945 • Husband</p>
                     </div>
                   </div>
                 </div>
 
-                {/* Marriage Node with Pulsing Ring */}
+                {/* Union Heart Badge */}
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
-                  transition={{ type: "spring", stiffness: 300, delay: 0.3 }}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-amber-50 border-2 border-amber-400 text-amber-600 flex items-center justify-center shadow-lg z-20"
+                  transition={{ type: "spring", stiffness: 300, delay: 0.25 }}
+                  className="w-8 h-8 -mx-4 z-20 rounded-full bg-amber-50 border-2 border-amber-400 text-amber-600 flex items-center justify-center shadow-lg shrink-0"
                 >
                   <Heart className="w-4 h-4 fill-amber-300 text-amber-500 animate-pulse" />
                 </motion.div>
 
-                {/* Wife Card */}
-                <motion.div
-                  initial={{ x: 20, opacity: 0 }}
-                  animate={{ x: 0, opacity: 1 }}
-                  transition={{ duration: 0.5, delay: 0.4 }}
-                  className="w-44 sm:w-52 p-3 sm:p-3.5 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-xl text-left"
-                >
+                {/* Wife Half */}
+                <div className="w-40 sm:w-48 p-3 sm:p-3.5 pl-5 text-left">
                   <div className="h-1.5 w-full rounded-t-xl bg-gradient-to-r from-rose-400 to-pink-500 mb-2 -mt-3.5 -mx-3.5" />
                   <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-pink-100 text-pink-700 font-bold text-xs flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-pink-100 text-pink-700 font-bold text-xs flex items-center justify-center shrink-0">
                       👵
                     </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-950">Ahalya Devi</h4>
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-xs text-slate-950 truncate">Ahalya Devi</h4>
                       <p className="text-[10px] text-slate-500">b. 1950 • Wife</p>
                     </div>
                   </div>
-                </motion.div>
-              </div>
+                </div>
+              </motion.div>
 
               {/* Tooltip badge */}
               <div className="mt-6 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] font-semibold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                <span>Sacred marriage union connected with 1-click</span>
+                <span>Combined Attached Couple Card • Editable Union &amp; Dates</span>
               </div>
             </motion.div>
           )}
 
-          {/* STEP 4: Full Multi-Generation Tree with Auto-Layout */}
+          {/* STEP 4: Full Multi-Generation Tree with Auto-Centered Children */}
           {currentStep === 3 && (
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -373,9 +373,9 @@ export default function ProjectPreview3D() {
               exit={{ opacity: 0 }}
               className="z-10 flex flex-col items-center"
             >
-              {/* Generation 1: Parents */}
-              <div className="flex items-center justify-center gap-3 sm:gap-6 scale-90 sm:scale-100">
-                <div className="w-40 sm:w-48 p-2.5 sm:p-3 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-lg text-left">
+              {/* Generation 1: Unified Couple Card */}
+              <div className="inline-flex items-center rounded-2xl bg-white/95 border border-indigo-200 text-slate-900 shadow-lg scale-90 sm:scale-100">
+                <div className="w-36 sm:w-44 p-2.5 sm:p-3 text-left border-r border-slate-100">
                   <div className="flex items-center gap-2">
                     <span className="text-base">👴</span>
                     <div>
@@ -385,11 +385,11 @@ export default function ProjectPreview3D() {
                   </div>
                 </div>
 
-                <div className="w-6 h-6 rounded-full bg-amber-50 border border-amber-400 flex items-center justify-center">
+                <div className="w-6 h-6 -mx-3 z-10 rounded-full bg-amber-50 border border-amber-400 flex items-center justify-center shrink-0">
                   <Heart className="w-3 h-3 fill-amber-300 text-amber-500" />
                 </div>
 
-                <div className="w-40 sm:w-48 p-2.5 sm:p-3 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-lg text-left">
+                <div className="w-36 sm:w-44 p-2.5 sm:p-3 pl-4 text-left">
                   <div className="flex items-center gap-2">
                     <span className="text-base">👵</span>
                     <div>
@@ -444,7 +444,7 @@ export default function ProjectPreview3D() {
               </div>
 
               <div className="mt-3 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold flex items-center gap-1">
-                <span>✦ Clean Elk.js Auto-Layout • Zero Overlapping Lines</span>
+                <span>✦ Centered Below Parents • Lock &amp; Cloud-Sync Positions</span>
               </div>
             </motion.div>
           )}

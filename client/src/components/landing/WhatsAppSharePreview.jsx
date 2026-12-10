@@ -170,14 +170,14 @@ export default function WhatsAppSharePreview() {
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-200 leading-snug mb-2">
-                        5 Generations • 42 Relatives • Live Collaborative Canvas
+                        5 Generations • 42 Relatives • Role-Based Collaboration
                       </p>
                       <div className="flex items-center justify-between pt-2 border-t border-emerald-500/30">
                         <span className="text-[10px] font-mono font-bold text-amber-200">
-                          CODE: BHANU-8210
+                          ?join=BHANU-8210
                         </span>
                         <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-0.5">
-                          Tap to View ➔
+                          1-Tap Join ➔
                         </span>
                       </div>
                     </div>
@@ -227,10 +227,10 @@ export default function WhatsAppSharePreview() {
                 </div>
                 <div>
                   <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white mb-1">
-                    Living Relative Privacy Shield
+                    Privacy Shield &amp; View-Only Roles
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Protect living relatives' private phone numbers and personal details while keeping deceased ancestors open for family lore.
+                    Protect living relatives&apos; private dates and locations while giving guests clean View-Only access and trusted kin Owner or Editor roles.
                   </p>
                 </div>
               </div>
@@ -261,10 +261,10 @@ export default function WhatsAppSharePreview() {
                 </div>
                 <div>
                   <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white mb-1">
-                    Permanent Cloud Preservation
+                    Cloud Layout Sync &amp; Safe Archive
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Safe forever against lost phones or broken hard drives. Access your complete family tree anytime from any phone or computer.
+                    Lock custom tree layouts in MongoDB so every phone and laptop sees the same arrangement, with full Activity History and Undo-safe Archive restore.
                   </p>
                 </div>
               </div>

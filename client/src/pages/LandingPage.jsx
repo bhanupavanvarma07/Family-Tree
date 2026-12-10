@@ -21,7 +21,6 @@ import JumpingLettersHero from '../components/landing/JumpingLettersHero.jsx';
 import OriginStorySection from '../components/landing/OriginStorySection.jsx';
 import FeatureCardsScroll from '../components/landing/FeatureCardsScroll.jsx';
 import ProjectPreview3D from '../components/landing/ProjectPreview3D.jsx';
-import MiniTreeSandbox from '../components/landing/MiniTreeSandbox.jsx';
 import WhatsAppSharePreview from '../components/landing/WhatsAppSharePreview.jsx';
 import TrustAndStories from '../components/landing/TrustAndStories.jsx';
 import JoinFamilyModal from '../components/tree/JoinFamilyModal.jsx';
@@ -80,9 +79,6 @@ export default function LandingPage() {
             </a>
             <a href="#preview" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
               Walkthrough
-            </a>
-            <a href="#sandbox" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
-              Sandbox
             </a>
             <a href="#stories" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
               Stories
@@ -173,13 +169,6 @@ export default function LandingPage() {
                 Walkthrough
               </a>
               <a
-                href="#sandbox"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors"
-              >
-                Live Sandbox
-              </a>
-              <a
                 href="#share"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -257,12 +246,7 @@ export default function LandingPage() {
           <ProjectPreview3D />
         </div>
 
-        {/* 5. Mini Interactive Tree Sandbox: Build First Branch in 5 Seconds */}
-        <div id="sandbox" className="scroll-mt-24">
-          <MiniTreeSandbox />
-        </div>
-
-        {/* 6. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
+        {/* 5. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
         <div id="share" className="scroll-mt-24">
           <WhatsAppSharePreview />
         </div>
@@ -330,33 +314,33 @@ export default function LandingPage() {
               { label: "Interactive Canvas", href: "/demo" },
               { label: "Feature Showcase", href: "#features" },
               { label: "Origin Story", href: "#origin" },
-              { label: "Live Sandbox", href: "#sandbox" },
+              { label: "5-Step Walkthrough", href: "#preview" },
             ],
           },
           {
             title: "Lineage",
             links: [
-              { label: "Generation Bands", href: "/demo" },
-              { label: "Relationship Graph", href: "/demo" },
-              { label: "Founding Ancestors", href: "/demo" },
-              { label: "Visual Statistics", href: "/demo" },
+              { label: "Attached Couple Cards", href: "/demo" },
+              { label: "English & Telugu Varasa", href: "/demo" },
+              { label: "Birthdays & Milestones", href: "/demo" },
+              { label: "Generation Statistics", href: "/demo" },
             ],
           },
           {
             title: "Collaboration",
             links: [
-              { label: "Family ID Sharing", href: "#share" },
-              { label: "WhatsApp Export", href: "#share" },
-              { label: "Role Permissions", href: "/demo" },
-              { label: "Activity Audit", href: "/demo" },
+              { label: "Family ID & Invite Links", href: "#share" },
+              { label: "WhatsApp Sharing", href: "#share" },
+              { label: "Owner / Editor / Viewer", href: "/demo" },
+              { label: "Activity & Safe Archive", href: "/demo" },
             ],
           },
           {
-            title: "Export & Save",
+            title: "Export & Sync",
             links: [
-              { label: "High-Res PNG (2x)", href: "/demo" },
-              { label: "SVG Vector Graphics", href: "/demo" },
-              { label: "MongoDB Sync", href: "/signup" },
+              { label: "High-Res PNG / SVG", href: "/demo" },
+              { label: "Cloud Layout Sync", href: "/signup" },
+              { label: "Mobile-First Controls", href: "/demo" },
               { label: "Privacy Protection", href: "/demo" },
             ],
           },

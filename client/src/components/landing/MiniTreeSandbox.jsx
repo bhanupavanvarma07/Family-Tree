@@ -99,9 +99,35 @@ export default function MiniTreeSandbox() {
 
             {/* Child Input */}
             <div className="bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/10 focus-within:border-emerald-500 dark:focus-within:border-emerald-400/80 rounded-2xl p-3.5 transition-colors">
-              <label className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block mb-1.5 flex items-center gap-1.5">
-                <span>🧑</span> Your Name (Child)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <span>🧑</span> Your Name
+                </label>
+                <div className="flex items-center gap-1 text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setRelation('Son')}
+                    className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                      relation === 'Son'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Son
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRelation('Daughter')}
+                    className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                      relation === 'Daughter'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Daughter
+                  </button>
+                </div>
+              </div>
               <input
                 type="text"
                 value={child}
@@ -143,13 +169,13 @@ export default function MiniTreeSandbox() {
               ))}
             </div>
 
-            {/* Parents Row */}
-            <div className="flex items-center justify-center gap-3 sm:gap-6 relative z-10 flex-wrap">
-              {/* Father Node */}
-              <motion.div
-                layout
-                className="w-44 sm:w-52 p-3 sm:p-3.5 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-xl text-left"
-              >
+            {/* Parents Unified Attached Couple Card */}
+            <motion.div
+              layout
+              className="inline-flex flex-col sm:flex-row items-center rounded-2xl bg-white/95 border border-indigo-200 text-slate-900 shadow-xl relative z-10 overflow-hidden max-w-full"
+            >
+              {/* Father Side */}
+              <div className="w-48 sm:w-52 p-3 sm:p-3.5 text-left sm:border-r border-b sm:border-b-0 border-slate-100">
                 <div className="h-1.5 w-full rounded-t-xl bg-gradient-to-r from-blue-400 to-indigo-500 mb-2 -mt-3.5 -mx-3.5" />
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm flex items-center justify-center border border-blue-200 shrink-0">
@@ -159,21 +185,18 @@ export default function MiniTreeSandbox() {
                     <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
                       {father || 'Father'}
                     </h4>
-                    <p className="text-[10px] text-slate-500 font-medium">Generation 1 • Father</p>
+                    <p className="text-[10px] text-slate-500 font-medium">Father • Nanna</p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
 
-              {/* Marriage Ring Connector */}
-              <div className="w-8 h-8 rounded-full bg-amber-50 border-2 border-amber-400 text-amber-600 flex items-center justify-center shadow-md shrink-0">
+              {/* Marriage Heart Connector */}
+              <div className="w-8 h-8 -my-4 sm:my-0 sm:-mx-4 z-20 rounded-full bg-amber-50 border-2 border-amber-400 text-amber-600 flex items-center justify-center shadow-md shrink-0">
                 <Heart className="w-4 h-4 fill-amber-300 text-amber-500 animate-pulse" />
               </div>
 
-              {/* Mother Node */}
-              <motion.div
-                layout
-                className="w-44 sm:w-52 p-3 sm:p-3.5 rounded-2xl bg-white/95 border border-slate-200 text-slate-900 shadow-xl text-left"
-              >
+              {/* Mother Side */}
+              <div className="w-48 sm:w-52 p-3 sm:p-3.5 sm:pl-5 text-left">
                 <div className="h-1.5 w-full rounded-t-xl bg-gradient-to-r from-rose-400 to-pink-500 mb-2 -mt-3.5 -mx-3.5" />
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-pink-50 text-pink-700 font-bold text-sm flex items-center justify-center border border-pink-200 shrink-0">
@@ -183,11 +206,11 @@ export default function MiniTreeSandbox() {
                     <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
                       {mother || 'Mother'}
                     </h4>
-                    <p className="text-[10px] text-slate-500 font-medium">Generation 1 • Mother</p>
+                    <p className="text-[10px] text-slate-500 font-medium">Mother • Amma</p>
                   </div>
                 </div>
-              </motion.div>
-            </div>
+              </div>
+            </motion.div>
 
             {/* Golden Tree Branch Line */}
             <div className="my-2 sm:my-3 flex flex-col items-center relative z-10">
@@ -197,21 +220,30 @@ export default function MiniTreeSandbox() {
             {/* Child Node */}
             <motion.div
               layout
-              className="w-48 sm:w-56 p-3 sm:p-3.5 rounded-2xl bg-white/95 border-2 border-amber-400 text-slate-900 shadow-2xl text-left relative z-10"
+              className="w-52 sm:w-60 p-3 sm:p-3.5 rounded-2xl bg-white/95 border-2 border-amber-400 text-slate-900 shadow-2xl text-left relative z-10"
             >
               <div className="h-1.5 w-full rounded-t-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 mb-2 -mt-3.5 -mx-3.5" />
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 font-bold text-base flex items-center justify-center border border-amber-300 shrink-0">
-                  🧑
+                  {relation === 'Daughter' ? '👩' : '🧑'}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
                     {child || 'You'}
                   </h4>
-                  <p className="text-[10px] text-amber-700 font-bold">Generation 2 • You</p>
+                  <p className="text-[10px] text-amber-700 font-bold">
+                    {relation === 'Daughter' ? 'Daughter • Koothuru' : 'Son • Koduku'}
+                  </p>
                 </div>
               </div>
             </motion.div>
+
+            {/* Live English + Telugu Varasa Pill */}
+            <div className="mt-4 relative z-10 px-3.5 py-1.5 rounded-full bg-white/95 dark:bg-slate-800/95 border border-indigo-200 dark:border-indigo-700/70 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm text-center">
+              <span className="text-indigo-600 dark:text-indigo-300 font-bold">Varasa:</span>{' '}
+              {father || 'Father'} (<strong>Nanna</strong>) &amp; {mother || 'Mother'} (<strong>Amma</strong>) →{' '}
+              {child || 'You'} ({relation} • <strong>{relation === 'Daughter' ? 'Koothuru' : 'Koduku'}</strong>)
+            </div>
           </div>
 
           {/* Action Footer */}
