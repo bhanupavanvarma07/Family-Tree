@@ -29,6 +29,7 @@ import relationshipRoutes from './routes/relationshipRoutes.js';
 import activityRoutes from './routes/activityRoutes.js';
 import invitationRoutes from './routes/invitationRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import suggestionRoutes from './routes/suggestionRoutes.js';
 
 const app = express();
 let PORT = parseInt(process.env.PORT || '5001', 10);
@@ -131,6 +132,7 @@ app.use('/api/relationships', relationshipRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/suggestions', suggestionRoutes);
 
 // Serve static client assets in production if client/dist exists (supports all-in-one fullstack deployment)
 const clientDistPath = path.join(__dirname, '../client/dist');

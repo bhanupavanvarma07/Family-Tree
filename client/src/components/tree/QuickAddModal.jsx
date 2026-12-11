@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, UserPlus, Heart, Users, Link2, Search, Check } from 'lucide-react';
+import { X, UserPlus, Heart, Users, Link2, Search, Check, AlertTriangle } from 'lucide-react';
 import { formatChildOrder, formatLifespan } from '../../utils/utils.js';
 
 export default function QuickAddModal({
@@ -55,6 +55,29 @@ export default function QuickAddModal({
         return `${m.firstName} ${m.lastName}`.toLowerCase().includes(q);
       });
   }, [isOpen, mode, allMembers, targetMember, existingSearch]);
+
+  // Smart duplicate warning when creating a new member
+  const potentialDuplicates = useMemo(() => {
+    if (!isOpen || mode === 'root' || tab !== 'create') return [];
+    const fn = firstName.trim().toLowerCase();
+    const ln = lastName.trim().toLowerCase();
+    const by = birthYear ? parseInt(birthYear, 10) : null;
+    if (fn.length < 2) return [];
+
+    return allMembers
+      .filter(m => !m.isDeleted && m.id !== targetMember?.id)
+      .filter(m => {
+        const mFn = (m.firstName || '').toLowerCase();
+        const mLn = (m.lastName || '').toLowerCase();
+        const nameMatch = mFn === fn || (fn.length >= 3 && (mFn.includes(fn) || fn.includes(mFn)));
+        if (!nameMatch) return false;
+        if (ln && mLn && mLn !== ln && by && m.dateOfBirth?.year && Math.abs(m.dateOfBirth.year - by) > 3) {
+          return false;
+        }
+        return true;
+      })
+      .slice(0, 3);
+  }, [isOpen, mode, tab, firstName, lastName, birthYear, allMembers, targetMember]);
 
   if (!isOpen) return null;
   if (!targetMember && mode !== 'root') return null;
@@ -241,6 +264,40 @@ export default function QuickAddModal({
                   />
                 </div>
               </div>
+
+              {/* Smart Duplicate Detection Banner */}
+              {potentialDuplicates.length > 0 && (
+                <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 space-y-2 animate-in fade-in">
+                  <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Similar member already in tree — avoid duplicates:</span>
+                  </div>
+                  <div className="space-y-1">
+                    {potentialDuplicates.map(dup => (
+                      <button
+                        key={dup.id}
+                        type="button"
+                        onClick={() => {
+                          setExistingSearch(dup.firstName || '');
+                          setSelectedExistingId(dup.id);
+                          setTab('link');
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-800 hover:border-indigo-400 flex items-center justify-between text-left transition-colors cursor-pointer"
+                      >
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {dup.firstName} {dup.lastName}{' '}
+                          <span className="text-[10px] text-slate-400 font-normal">
+                            ({formatLifespan(dup.dateOfBirth, dup.dateOfDeath, dup.isAlive)})
+                          </span>
+                        </span>
+                        <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 ml-2">
+                          Link Instead →
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

@@ -66,6 +66,49 @@ const familyMemberSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    gotra: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    intiperu: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    nativeVillage: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    teluguName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    gallery: [
+      {
+        _id: false,
+        id: { type: String, required: true },
+        url: { type: String, required: true },
+        caption: { type: String, default: '', trim: true },
+        year: { type: Number, default: null },
+      },
+    ],
+    lifeEvents: [
+      {
+        _id: false,
+        id: { type: String, required: true },
+        year: { type: Number, default: null },
+        title: { type: String, required: true, trim: true },
+        category: {
+          type: String,
+          enum: ['milestone', 'education', 'career', 'marriage', 'move', 'achievement', 'memorial'],
+          default: 'milestone',
+        },
+        description: { type: String, default: '', trim: true },
+      },
+    ],
     generation: {
       type: Number,
       default: 1,

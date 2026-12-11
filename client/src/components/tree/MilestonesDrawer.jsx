@@ -1,5 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { X, Cake, Heart, Sparkles, Calendar, ChevronRight } from 'lucide-react';
+import {
+  X,
+  Cake,
+  Heart,
+  Sparkles,
+  Calendar,
+  ChevronRight,
+  Bell,
+  BellOff,
+  CalendarPlus,
+  Send,
+} from 'lucide-react';
+import {
+  areMilestoneAlertsEnabled,
+  setMilestoneAlertsEnabled,
+  getNotificationPermissionState,
+  requestMilestoneNotificationPermission,
+  sendTestMilestoneNotification,
+  buildWhatsAppWishUrl,
+  downloadMilestoneICS,
+} from '../../utils/notifications.js';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -34,6 +54,8 @@ export function computeFamilyMilestones(members = [], unions = []) {
           title: `${m.firstName} ${m.lastName}`,
           subtitle: nextAge && nextAge > 0 ? `Turning ${nextAge}` : 'Birthday',
           dateLabel: `${MONTH_NAMES[m.dateOfBirth.month - 1]} ${m.dateOfBirth.day}`,
+          month: m.dateOfBirth.month,
+          day: m.dateOfBirth.day,
           daysUntil,
           member: m,
         });
@@ -50,6 +72,8 @@ export function computeFamilyMilestones(members = [], unions = []) {
           title: `${m.firstName} ${m.lastName}`,
           subtitle: 'Remembrance Day',
           dateLabel: `${MONTH_NAMES[m.dateOfDeath.month - 1]} ${m.dateOfDeath.day}`,
+          month: m.dateOfDeath.month,
+          day: m.dateOfDeath.day,
           daysUntil,
           member: m,
         });
@@ -74,6 +98,8 @@ export function computeFamilyMilestones(members = [], unions = []) {
         title: `${p1.firstName} & ${p2.firstName}`,
         subtitle: years && years > 0 ? `${years}th Wedding Anniversary` : 'Wedding Anniversary',
         dateLabel: `${MONTH_NAMES[u.marriageDate.month - 1]} ${u.marriageDate.day}`,
+        month: u.marriageDate.month,
+        day: u.marriageDate.day,
         daysUntil,
         member: p1,
       });
@@ -88,9 +114,35 @@ export default function MilestonesDrawer({
   onClose,
   members,
   unions,
+  familyName = 'F@milyTree',
   onSelectMember,
 }) {
   const [filter, setFilter] = useState('upcoming'); // 'upcoming' | 'all'
+  const [alertsEnabled, setAlertsEnabled] = useState(() => areMilestoneAlertsEnabled());
+  const [permissionState, setPermissionState] = useState(() => getNotificationPermissionState());
+  const [alertStatusMsg, setAlertStatusMsg] = useState('');
+
+  const handleToggleAlerts = async () => {
+    setAlertStatusMsg('');
+    if (alertsEnabled) {
+      setMilestoneAlertsEnabled(false);
+      setAlertsEnabled(false);
+      setAlertStatusMsg('Browser reminders turned off.');
+      return;
+    }
+
+    const perm = await requestMilestoneNotificationPermission();
+    setPermissionState(perm);
+    if (perm === 'granted') {
+      setAlertsEnabled(true);
+      await sendTestMilestoneNotification(familyName);
+      setAlertStatusMsg('Enabled! You will receive reminders up to 3 days ahead.');
+    } else if (perm === 'denied') {
+      setAlertStatusMsg('Blocked in browser settings. Use "Calendar .ics" below for reminders.');
+    } else if (perm === 'unsupported') {
+      setAlertStatusMsg('Browser alerts unavailable here. Use "Calendar .ics" below.');
+    }
+  };
 
   const allMilestones = useMemo(
     () => computeFamilyMilestones(members, unions),
@@ -136,80 +188,135 @@ export default function MilestonesDrawer({
           Never miss a birthday, wedding anniversary, or ancestral remembrance day.
         </p>
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-2 mt-4">
+        {/* Filter Pills & Notification Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-4">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setFilter('upcoming')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                filter === 'upcoming'
+                  ? 'bg-white text-orange-700 shadow-sm'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              Next 60 Days ({allMilestones.filter(i => i.daysUntil <= 60).length})
+            </button>
+            <button
+              onClick={() => setFilter('all')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                filter === 'all'
+                  ? 'bg-white text-orange-700 shadow-sm'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              All Dates ({allMilestones.length})
+            </button>
+          </div>
+
           <button
-            onClick={() => setFilter('upcoming')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-              filter === 'upcoming'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'bg-white/15 text-white hover:bg-white/25'
+            onClick={handleToggleAlerts}
+            title={permissionState === 'denied' ? 'Notifications blocked in browser settings' : 'Toggle important date alerts'}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
+              alertsEnabled && permissionState === 'granted'
+                ? 'bg-emerald-400/25 text-white border border-emerald-200/50'
+                : 'bg-white/15 text-white/95 hover:bg-white/25 border border-white/20'
             }`}
           >
-            Next 60 Days ({allMilestones.filter(i => i.daysUntil <= 60).length})
-          </button>
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-              filter === 'all'
-                ? 'bg-white text-orange-700 shadow-sm'
-                : 'bg-white/15 text-white hover:bg-white/25'
-            }`}
-          >
-            All Dates ({allMilestones.length})
+            {alertsEnabled && permissionState === 'granted' ? (
+              <>
+                <Bell className="w-3.5 h-3.5 text-emerald-200" /> Alerts On
+              </>
+            ) : (
+              <>
+                <BellOff className="w-3.5 h-3.5" /> Enable Alerts
+              </>
+            )}
           </button>
         </div>
+
+        {alertStatusMsg && (
+          <p className="mt-2 text-[11px] text-amber-100 bg-black/20 rounded-lg px-2.5 py-1.5">
+            {alertStatusMsg}
+          </p>
+        )}
       </div>
 
       {/* Milestones List */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-2.5 text-xs">
+      <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
         {visibleMilestones.length > 0 ? (
           visibleMilestones.map(item => (
-            <button
+            <div
               key={item.id}
-              onClick={() => {
-                onSelectMember?.(item.member);
-                onClose();
-              }}
-              className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-amber-50/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 text-left transition-colors group"
+              className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5 transition-colors hover:border-amber-200 dark:hover:border-slate-700"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    item.type === 'birthday'
-                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
-                      : item.type === 'anniversary'
-                      ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
-                      : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                  }`}
-                >
-                  {item.type === 'birthday' && <Cake className="w-5 h-5" />}
-                  {item.type === 'anniversary' && <Heart className="w-5 h-5" />}
-                  {item.type === 'memorial' && <Sparkles className="w-5 h-5" />}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectMember?.(item.member);
+                  onClose();
+                }}
+                className="w-full flex items-center justify-between gap-3 text-left group"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      item.type === 'birthday'
+                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                        : item.type === 'anniversary'
+                        ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
+                        : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                    }`}
+                  >
+                    {item.type === 'birthday' && <Cake className="w-5 h-5" />}
+                    {item.type === 'anniversary' && <Heart className="w-5 h-5" />}
+                    {item.type === 'memorial' && <Sparkles className="w-5 h-5" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {item.subtitle} • {item.dateLabel}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {item.title}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {item.subtitle} • {item.dateLabel}
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    item.daysUntil <= 7
-                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                  }`}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item.daysUntil <= 7
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {formatCountdown(item.daysUntil)}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </button>
+
+              {/* Quick Actions: WhatsApp Wish + Calendar Reminder (.ics) */}
+              <div className="flex items-center gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
+                <a
+                  href={buildWhatsAppWishUrl(item)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] transition-colors"
                 >
-                  {formatCountdown(item.daysUntil)}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                  <Send className="w-3 h-3" />
+                  {item.type === 'memorial' ? 'Share Tribute' : 'WhatsApp Wish'}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => downloadMilestoneICS(item, familyName)}
+                  title="Download yearly recurring reminder for Google/Apple Calendar"
+                  className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] transition-colors"
+                >
+                  <CalendarPlus className="w-3 h-3 text-orange-500" />
+                  Calendar .ics
+                </button>
               </div>
-            </button>
+            </div>
           ))
         ) : (
           <div className="text-center py-12 px-4 space-y-2">

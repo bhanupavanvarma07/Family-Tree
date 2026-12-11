@@ -1,7 +1,3 @@
-import ELK from 'elkjs/lib/elk.bundled.js';
-
-const elk = new ELK();
-
 export const NODE_WIDTH = 250;
 export const COUPLE_WIDTH = 500;
 export const NODE_HEIGHT = 108;
@@ -200,6 +196,7 @@ export async function getTreeLayout({
   relationships,
   direction = 'vertical',
   focusMemberId = null,
+  branchFilter = 'immediate', // 'immediate' | 'ancestors' | 'descendants' | 'bloodline'
   collapsedUnionIds = new Set(),
   collapsedMemberIds = new Set(),
 }) {
@@ -262,38 +259,103 @@ export async function getTreeLayout({
     return true;
   });
 
-  // 3. Handle Focus on Member (if active)
+  // 3. Handle Focus on Member + Branch Filtering (Nuclear / Ancestors / Descendants / Bloodline)
   if (focusMemberId) {
     const relevantMemberIds = new Set([focusMemberId]);
 
-    activeUnions.forEach(u => {
-      if (u.partner1Id === focusMemberId || u.partner2Id === focusMemberId) {
-        relevantMemberIds.add(u.partner1Id);
-        relevantMemberIds.add(u.partner2Id);
+    const addAncestors = (startId) => {
+      const queue = [startId];
+      const visited = new Set([startId]);
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        activeRelationships.forEach(r => {
+          if (r.childId !== curr) return;
+          const pIds = [];
+          if (r.singleParentId) pIds.push(r.singleParentId);
+          if (r.unionId) {
+            const u = activeUnions.find(x => x.id === r.unionId);
+            if (u) pIds.push(u.partner1Id, u.partner2Id);
+          }
+          pIds.forEach(pId => {
+            if (pId) {
+              relevantMemberIds.add(pId);
+              if (!visited.has(pId)) {
+                visited.add(pId);
+                queue.push(pId);
+              }
+            }
+          });
+        });
       }
-    });
+    };
 
-    activeRelationships.forEach(r => {
-      if (r.childId === focusMemberId) {
-        if (r.singleParentId) relevantMemberIds.add(r.singleParentId);
-        if (r.unionId) {
-          const u = activeUnions.find(x => x.id === r.unionId);
-          if (u) {
+    const addDescendants = (startId) => {
+      const queue = [startId];
+      const visited = new Set([startId]);
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        // Include partner(s) of descendant
+        activeUnions.forEach(u => {
+          if (u.partner1Id === curr || u.partner2Id === curr) {
             relevantMemberIds.add(u.partner1Id);
             relevantMemberIds.add(u.partner2Id);
           }
+        });
+        activeRelationships.forEach(r => {
+          let isParent = r.singleParentId === curr;
+          if (!isParent && r.unionId) {
+            const u = activeUnions.find(x => x.id === r.unionId);
+            if (u && (u.partner1Id === curr || u.partner2Id === curr)) isParent = true;
+          }
+          if (isParent && r.childId) {
+            relevantMemberIds.add(r.childId);
+            if (!visited.has(r.childId)) {
+              visited.add(r.childId);
+              queue.push(r.childId);
+            }
+          }
+        });
+      }
+    };
+
+    if (branchFilter === 'ancestors') {
+      addAncestors(focusMemberId);
+    } else if (branchFilter === 'descendants') {
+      addDescendants(focusMemberId);
+    } else if (branchFilter === 'bloodline') {
+      addAncestors(focusMemberId);
+      addDescendants(focusMemberId);
+    } else {
+      // 'immediate' (nuclear parents, spouses, children)
+      activeUnions.forEach(u => {
+        if (u.partner1Id === focusMemberId || u.partner2Id === focusMemberId) {
+          relevantMemberIds.add(u.partner1Id);
+          relevantMemberIds.add(u.partner2Id);
         }
-      }
-      if (r.singleParentId === focusMemberId) {
-        relevantMemberIds.add(r.childId);
-      }
-      if (r.unionId) {
-        const u = activeUnions.find(x => x.id === r.unionId);
-        if (u && (u.partner1Id === focusMemberId || u.partner2Id === focusMemberId)) {
+      });
+
+      activeRelationships.forEach(r => {
+        if (r.childId === focusMemberId) {
+          if (r.singleParentId) relevantMemberIds.add(r.singleParentId);
+          if (r.unionId) {
+            const u = activeUnions.find(x => x.id === r.unionId);
+            if (u) {
+              relevantMemberIds.add(u.partner1Id);
+              relevantMemberIds.add(u.partner2Id);
+            }
+          }
+        }
+        if (r.singleParentId === focusMemberId) {
           relevantMemberIds.add(r.childId);
         }
-      }
-    });
+        if (r.unionId) {
+          const u = activeUnions.find(x => x.id === r.unionId);
+          if (u && (u.partner1Id === focusMemberId || u.partner2Id === focusMemberId)) {
+            relevantMemberIds.add(r.childId);
+          }
+        }
+      });
+    }
 
     activeMembers = activeMembers.filter(m => relevantMemberIds.has(m.id));
     activeUnions = activeUnions.filter(
@@ -494,6 +556,8 @@ export async function getTreeLayout({
       edges: elkEdges,
     };
 
+    const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
+    const elk = new ELK();
     const layoutResult = await elk.layout(elkGraph);
     layoutResult.children.forEach(c => {
       positionsMap.set(c.id, { x: Math.round(c.x), y: Math.round(c.y) });

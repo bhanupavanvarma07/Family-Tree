@@ -5,6 +5,34 @@ import FamilyUnion from '../models/FamilyUnion.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { sanitizeString } from '../utils/sanitizer.js';
 
+function sanitizeGallery(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((item) => item && typeof item.url === 'string' && /^(https?:\/\/|data:image\/)/i.test(item.url.trim()))
+    .slice(0, 12)
+    .map((item, idx) => ({
+      id: sanitizeString(String(item.id || `gal_${Date.now()}_${idx}`)),
+      url: item.url.trim(),
+      caption: sanitizeString(item.caption || ''),
+      year: item.year ? Number(item.year) || null : null,
+    }));
+}
+
+function sanitizeLifeEvents(list) {
+  if (!Array.isArray(list)) return [];
+  const allowedCats = ['milestone', 'education', 'career', 'marriage', 'move', 'achievement', 'memorial'];
+  return list
+    .filter((ev) => ev && typeof ev.title === 'string' && ev.title.trim())
+    .slice(0, 20)
+    .map((ev, idx) => ({
+      id: sanitizeString(String(ev.id || `ev_${Date.now()}_${idx}`)),
+      year: ev.year ? Number(ev.year) || null : null,
+      title: sanitizeString(ev.title),
+      category: allowedCats.includes(ev.category) ? ev.category : 'milestone',
+      description: sanitizeString(ev.description || ''),
+    }));
+}
+
 // POST /api/members
 export async function addMember(req, res, next) {
   try {
@@ -19,6 +47,12 @@ export async function addMember(req, res, next) {
       occupation,
       location,
       bio,
+      gotra,
+      intiperu,
+      nativeVillage,
+      teluguName,
+      gallery,
+      lifeEvents,
       profileImage,
       generation,
       birthOrder,
@@ -42,6 +76,12 @@ export async function addMember(req, res, next) {
       occupation: sanitizeString(occupation || ''),
       location: sanitizeString(location || ''),
       bio: sanitizeString(bio || ''),
+      gotra: sanitizeString(gotra || ''),
+      intiperu: sanitizeString(intiperu || ''),
+      nativeVillage: sanitizeString(nativeVillage || ''),
+      teluguName: sanitizeString(teluguName || ''),
+      gallery: sanitizeGallery(gallery),
+      lifeEvents: sanitizeLifeEvents(lifeEvents),
       profileImage: profileImage || '',
       generation: Number(generation) || 1,
       birthOrder: birthOrder !== undefined && birthOrder !== null && birthOrder !== '' ? Number(birthOrder) : null,
@@ -85,6 +125,12 @@ export async function updateMember(req, res, next) {
     if (updates.occupation !== undefined) updates.occupation = sanitizeString(updates.occupation);
     if (updates.location !== undefined) updates.location = sanitizeString(updates.location);
     if (updates.bio !== undefined) updates.bio = sanitizeString(updates.bio);
+    if (updates.gotra !== undefined) updates.gotra = sanitizeString(updates.gotra);
+    if (updates.intiperu !== undefined) updates.intiperu = sanitizeString(updates.intiperu);
+    if (updates.nativeVillage !== undefined) updates.nativeVillage = sanitizeString(updates.nativeVillage);
+    if (updates.teluguName !== undefined) updates.teluguName = sanitizeString(updates.teluguName);
+    if (updates.gallery !== undefined) updates.gallery = sanitizeGallery(updates.gallery);
+    if (updates.lifeEvents !== undefined) updates.lifeEvents = sanitizeLifeEvents(updates.lifeEvents);
 
     if (updates.userId !== undefined) {
       if (updates.userId && mongoose.Types.ObjectId.isValid(updates.userId)) {

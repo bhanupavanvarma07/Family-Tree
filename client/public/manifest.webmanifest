@@ -1,0 +1,20 @@
+{
+  "name": "F@milyTree — Interactive Ancestry & Heritage",
+  "short_name": "F@milyTree",
+  "description": "Private, collaborative family tree builder with Indian/Telugu relationship finder, important date reminders, and offline-ready PWA.",
+  "start_url": "/tree",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090e",
+  "theme_color": "#059669",
+  "categories": ["lifestyle", "social", "productivity"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

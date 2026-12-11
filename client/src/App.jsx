@@ -8,6 +8,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute.jsx';
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const SignupPage = lazy(() => import('./pages/SignupPage.jsx'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage.jsx'));
 const FamilyTreeCanvas = lazy(() => import('./components/tree/FamilyTreeCanvas.jsx'));
 
@@ -42,6 +43,7 @@ export default function App() {
               {/* Authentication Pages */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
+              <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
               {/* Accept Family Invitation Link */}
               <Route path="/invite/:token" element={<AcceptInvitePage />} />

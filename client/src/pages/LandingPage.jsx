@@ -35,6 +35,7 @@ export default function LandingPage() {
   const [isJoinOpen, setIsJoinOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [legalModal, setLegalModal] = useState(null); // 'privacy' | 'terms' | 'security' | null
 
   useEffect(() => {
     const handleScroll = () => {
@@ -351,9 +352,9 @@ export default function LandingPage() {
         ]}
         copyright={`© ${new Date().getFullYear()} F@milyTree. Preserved with devotion for all generations.`}
         legal={[
-          { label: "Privacy Policy", href: "#" },
-          { label: "Terms of Service", href: "#" },
-          { label: "Data Security", href: "#" },
+          { label: "Privacy Policy", onClick: () => setLegalModal('privacy') },
+          { label: "Terms of Service", onClick: () => setLegalModal('terms') },
+          { label: "Data Security", onClick: () => setLegalModal('security') },
         ]}
         socials={[
           { label: "GitHub", href: "https://github.com" },
@@ -379,6 +380,86 @@ export default function LandingPage() {
         onClose={() => setIsJoinOpen(false)}
         onJoinFamily={handleJoinFamily}
       />
+
+      {/* Legal & Security Information Modal */}
+      {legalModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setLegalModal(null)}
+        >
+          <div
+            className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 text-slate-900 dark:text-slate-100 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-amber-500" />
+                <h3 className="text-base font-bold">
+                  {legalModal === 'privacy'
+                    ? 'Privacy Policy'
+                    : legalModal === 'terms'
+                      ? 'Terms of Service'
+                      : 'Data Security & Protection'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setLegalModal(null)}
+                className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {legalModal === 'privacy' && (
+              <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p>
+                  <strong>Your family records belong exclusively to you.</strong> F@milyTree never sells personal data, never displays third-party ads, and never indexes private family trees on public search engines.
+                </p>
+                <p>
+                  Living Member Privacy Mode lets you mask birth dates, locations, and notes for living relatives while preserving open heritage records for ancestors.
+                </p>
+                <p>
+                  You can export your complete family tree in JSON or standard GEDCOM (.ged) format or delete your tree at any time.
+                </p>
+              </div>
+            )}
+
+            {legalModal === 'terms' && (
+              <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p>
+                  F@milyTree is provided free for personal and family genealogy preservation.
+                </p>
+                <p>
+                  Tree Owners manage membership roles (Owner, Editor, View-Only), approve edit suggestions, and control access via private Family IDs and time-limited invitation links.
+                </p>
+                <p>
+                  Please obtain consent before uploading personal photographs or sensitive details of living family members.
+                </p>
+              </div>
+            )}
+
+            {legalModal === 'security' && (
+              <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p>
+                  All requests are encrypted over HTTPS with HTTP-only refresh token cookies, hashed credentials (bcrypt), NoSQL injection sanitization, XSS scrubbing, and role-based IDOR protection on every family API endpoint.
+                </p>
+                <p>
+                  Accidental edits or deletions are protected by soft-delete Archive recovery and an immutable Activity Audit log inside your family workspace.
+                </p>
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setLegalModal(null)}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

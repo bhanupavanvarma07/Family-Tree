@@ -32,6 +32,8 @@ const activityLogSchema = new mongoose.Schema(
         'COLLABORATOR_INVITED',
         'COLLABORATOR_JOINED',
         'FAMILY_CREATED',
+        'TREE_IMPORTED',
+        'SUGGESTION_APPROVED',
       ],
     },
     targetType: {
@@ -45,6 +47,7 @@ const activityLogSchema = new mongoose.Schema(
         'Family',
         'User',
         'FamilyMembership',
+        'EditSuggestion',
       ],
     },
     targetId: {

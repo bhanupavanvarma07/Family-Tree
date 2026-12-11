@@ -30,6 +30,8 @@ import {
   Sun,
   Moon,
   X,
+  Inbox,
+  Smartphone,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FamilySwitcher from './FamilySwitcher.jsx';
@@ -77,6 +79,12 @@ export default function TreeControls({
   onOpenRelationFinder,
   onOpenMilestones,
   upcomingMilestonesCount = 0,
+  branchFilter = 'immediate',
+  onChangeBranchFilter,
+  onOpenSuggestions,
+  pendingSuggestionsCount = 0,
+  canInstallApp = false,
+  onInstallApp,
 }) {
   const { isDark, toggleTheme } = useTheme();
   const [showLegend, setShowLegend] = useState(false);
@@ -149,6 +157,12 @@ export default function TreeControls({
         icon: <History className="w-5 h-5 text-amber-600" />,
         label: 'Activity History',
         onClick: onOpenActivity,
+      },
+      {
+        icon: <Inbox className="w-5 h-5 text-orange-500" />,
+        label: 'Edit Requests',
+        onClick: onOpenSuggestions,
+        badge: pendingSuggestionsCount > 0 ? pendingSuggestionsCount : null,
       },
       { separator: true },
       ...(canEdit
@@ -224,6 +238,8 @@ export default function TreeControls({
     onOpenInvite,
     onOpenCollaborators,
     onOpenActivity,
+    onOpenSuggestions,
+    pendingSuggestionsCount,
     isLayoutFixed,
     onToggleFixLayout,
     direction,
@@ -266,6 +282,12 @@ export default function TreeControls({
         icon: <History className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
         label: 'Activity',
         onClick: onOpenActivity,
+      },
+      {
+        icon: <Inbox className="w-5 h-5 text-orange-500 dark:text-orange-400" />,
+        label: 'Requests',
+        onClick: onOpenSuggestions,
+        badge: pendingSuggestionsCount > 0 ? pendingSuggestionsCount : null,
       },
       {
         icon: <UserCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
@@ -313,6 +335,8 @@ export default function TreeControls({
     onOpenInvite,
     onOpenCollaborators,
     onOpenActivity,
+    onOpenSuggestions,
+    pendingSuggestionsCount,
     onCenterOnMe,
     privacyMode,
     onTogglePrivacy,
@@ -328,7 +352,10 @@ export default function TreeControls({
     );
   };
 
-  const hasMobileBadge = upcomingMilestonesCount > 0 || (canEdit && archivedCount > 0);
+  const hasMobileBadge =
+    upcomingMilestonesCount > 0 ||
+    pendingSuggestionsCount > 0 ||
+    (canEdit && archivedCount > 0);
 
   return (
     <>
@@ -403,18 +430,41 @@ export default function TreeControls({
 
         {/* Center: Focus Banner on Desktop lg+ */}
         {focusMember && (
-          <div className="hidden lg:flex bg-indigo-900 text-white px-3 py-1.5 rounded-xl shadow border border-indigo-700/50 items-center gap-2 pointer-events-auto shrink-0 animate-in zoom-in-95">
+          <div className="hidden lg:flex bg-indigo-900 text-white px-3 py-1 rounded-xl shadow border border-indigo-700/50 items-center gap-2 pointer-events-auto shrink-0 animate-in zoom-in-95">
             <span className="text-xs font-semibold">
-              Focused on:{' '}
+              Focus:{' '}
               <span className="underline decoration-indigo-400 font-bold">
-                {focusMember.firstName} {focusMember.lastName}
+                {focusMember.firstName}
               </span>
             </span>
+            {onChangeBranchFilter && (
+              <div className="flex items-center gap-0.5 bg-indigo-950/70 p-0.5 rounded-lg border border-indigo-700/50">
+                {[
+                  { id: 'immediate', label: 'Near' },
+                  { id: 'ancestors', label: 'Ancestors' },
+                  { id: 'descendants', label: 'Descendants' },
+                  { id: 'bloodline', label: 'Bloodline' },
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeBranchFilter(opt.id)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                      branchFilter === opt.id
+                        ? 'bg-white text-indigo-900 shadow-sm'
+                        : 'text-indigo-200 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               onClick={onResetFocus}
               className="text-xs px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium flex items-center gap-1 transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" /> Reset View
+              <RotateCcw className="w-3 h-3" /> Reset
             </button>
           </div>
         )}
@@ -563,6 +613,19 @@ export default function TreeControls({
 
                 <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
+                {canInstallApp && onInstallApp && (
+                  <button
+                    onClick={() => {
+                      setShowMobileHeaderMenu(false);
+                      onInstallApp();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 flex items-center gap-2 font-bold"
+                  >
+                    <Smartphone className="w-4 h-4" />
+                    <span>Install App on Phone</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => {
                     setShowMobileHeaderMenu(false);
@@ -633,6 +696,18 @@ export default function TreeControls({
                   </div>
 
                   <div className="p-1">
+                    {canInstallApp && onInstallApp && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onInstallApp();
+                        }}
+                        className="w-full px-3 py-2 text-left text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-2 font-semibold transition-colors cursor-pointer rounded-xl"
+                      >
+                        <Smartphone className="w-4 h-4 text-amber-500" />
+                        <span>Install App</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         setShowUserMenu(false);
@@ -653,10 +728,33 @@ export default function TreeControls({
 
       {/* Compact Focus Banner on < lg viewports so top bar never overflows */}
       {focusMember && (
-        <div className="lg:hidden fixed top-[calc(3.75rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-1.5rem)] bg-indigo-900 text-white px-3 py-1.5 rounded-xl shadow-lg border border-indigo-700/60 flex items-center gap-2 pointer-events-auto animate-in zoom-in-95">
-          <span className="text-[11px] font-semibold truncate">
+        <div className="lg:hidden fixed top-[calc(3.75rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-1rem)] bg-indigo-900 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-indigo-700/60 flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto animate-in zoom-in-95">
+          <span className="text-[11px] font-semibold truncate max-w-[110px]">
             Focus: <span className="font-bold">{focusMember.firstName}</span>
           </span>
+          {onChangeBranchFilter && (
+            <div className="flex items-center gap-0.5 bg-indigo-950/70 p-0.5 rounded-lg">
+              {[
+                { id: 'immediate', label: 'Near' },
+                { id: 'ancestors', label: 'Ancestors' },
+                { id: 'descendants', label: 'Kids' },
+                { id: 'bloodline', label: 'Line' },
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeBranchFilter(opt.id)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                    branchFilter === opt.id
+                      ? 'bg-white text-indigo-900'
+                      : 'text-indigo-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={onResetFocus}
             className="text-[11px] px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold flex items-center gap-1 shrink-0 cursor-pointer"

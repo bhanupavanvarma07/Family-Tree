@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Calendar,
@@ -14,6 +14,12 @@ import {
   ShieldCheck,
   Lock,
   AlertTriangle,
+  Sparkles,
+  Home,
+  Image as ImageIcon,
+  Clock,
+  Send,
+  Check,
 } from 'lucide-react';
 import { formatGenDate, formatLifespan, formatChildOrder } from '../../utils/utils.js';
 
@@ -32,11 +38,98 @@ export default function ProfileDrawer({
   onEditProfile,
   onSoftDeleteMember,
   onFindRelationship,
+  onSuggestEdit,
   canEdit = true,
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
+  const [showSuggestForm, setShowSuggestForm] = useState(false);
+  const [suggestSubmitting, setSuggestSubmitting] = useState(false);
+  const [suggestFeedback, setSuggestFeedback] = useState('');
+  const [suggestError, setSuggestError] = useState('');
+  const [suggestForm, setSuggestForm] = useState({
+    occupation: '',
+    location: '',
+    gotra: '',
+    intiperu: '',
+    nativeVillage: '',
+    teluguName: '',
+    bio: '',
+    note: '',
+  });
+
+  useEffect(() => {
+    setShowDeleteConfirm(false);
+    setLightboxPhoto(null);
+    setShowSuggestForm(false);
+    setSuggestFeedback('');
+    setSuggestError('');
+    if (member) {
+      setSuggestForm({
+        occupation: member.occupation || '',
+        location: member.location || '',
+        gotra: member.gotra || '',
+        intiperu: member.intiperu || '',
+        nativeVillage: member.nativeVillage || '',
+        teluguName: member.teluguName || '',
+        bio: member.bio || '',
+        note: '',
+      });
+    }
+  }, [member?.id, isOpen]);
 
   if (!isOpen || !member) return null;
+
+  const handleOpenSuggestForm = () => {
+    setSuggestForm({
+      occupation: member.occupation || '',
+      location: member.location || '',
+      gotra: member.gotra || '',
+      intiperu: member.intiperu || '',
+      nativeVillage: member.nativeVillage || '',
+      teluguName: member.teluguName || '',
+      bio: member.bio || '',
+      note: '',
+    });
+    setSuggestError('');
+    setSuggestFeedback('');
+    setShowSuggestForm(true);
+  };
+
+  const handleSubmitSuggestion = async (e) => {
+    e.preventDefault();
+    if (!onSuggestEdit) return;
+    const fields = ['occupation', 'location', 'gotra', 'intiperu', 'nativeVillage', 'teluguName', 'bio'];
+    const proposedChanges = {};
+    fields.forEach((f) => {
+      const nextVal = (suggestForm[f] || '').trim();
+      const prevVal = (member[f] || '').trim();
+      if (nextVal !== prevVal) {
+        proposedChanges[f] = nextVal;
+      }
+    });
+
+    if (Object.keys(proposedChanges).length === 0) {
+      setSuggestError('Please change at least one field before sending a suggestion.');
+      return;
+    }
+
+    setSuggestSubmitting(true);
+    setSuggestError('');
+    try {
+      await onSuggestEdit({
+        memberId: member.id,
+        proposedChanges,
+        note: suggestForm.note.trim(),
+      });
+      setSuggestFeedback('Sent to family editors for approval!');
+      setShowSuggestForm(false);
+    } catch (err) {
+      setSuggestError(err?.response?.data?.message || err?.message || 'Failed to submit edit suggestion.');
+    } finally {
+      setSuggestSubmitting(false);
+    }
+  };
 
   const isMale = member.gender === 'male';
   const isDeceased = !member.isAlive;
@@ -136,6 +229,11 @@ export default function ProfileDrawer({
             <h2 className="text-xl font-bold truncate">
               {member.firstName} {member.lastName}
             </h2>
+            {!isPrivacyActive && member.teluguName && (
+              <p className="text-xs font-medium text-amber-200/95 mt-0.5 truncate">
+                {member.teluguName}
+              </p>
+            )}
             
             <p className="text-xs text-indigo-200/80 font-medium mt-0.5">
               {isPrivacyActive ? "Living Individual" : formatLifespan(member.dateOfBirth, member.dateOfDeath, member.isAlive)}
@@ -193,12 +291,19 @@ export default function ProfileDrawer({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Vital Details</h4>
-            {canEdit && (
+            {canEdit ? (
               <button
                 onClick={() => onEditProfile(member)}
                 className="flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
               >
                 <Edit3 className="w-3 h-3" /> Edit Profile
+              </button>
+            ) : onSuggestEdit && !isPrivacyActive && (
+              <button
+                onClick={handleOpenSuggestForm}
+                className="flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300"
+              >
+                <Send className="w-3 h-3" /> Suggest Edit
               </button>
             )}
           </div>
@@ -257,6 +362,213 @@ export default function ProfileDrawer({
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Biography & Family Notes</h4>
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {member.bio}
+            </div>
+          </div>
+        )}
+
+        {/* Cultural Heritage & Roots */}
+        {!isPrivacyActive && (member.intiperu || member.gotra || member.nativeVillage) && (
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Ancestral Heritage
+            </h4>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              {member.intiperu && (
+                <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700/80 dark:text-amber-300/70 block mb-0.5">Intiperu / Surname</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100">{member.intiperu}</span>
+                </div>
+              )}
+              {member.gotra && (
+                <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700/80 dark:text-amber-300/70 block mb-0.5">Gotra</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100">{member.gotra}</span>
+                </div>
+              )}
+              {member.nativeVillage && (
+                <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 col-span-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700/80 dark:text-amber-300/70 block mb-0.5">Native Village / Origin</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    {member.nativeVillage}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Viewer Suggest-an-Edit Feedback & Inline Form */}
+        {suggestFeedback && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-semibold">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{suggestFeedback}</span>
+          </div>
+        )}
+
+        {showSuggestForm && !canEdit && onSuggestEdit && (
+          <form onSubmit={handleSubmitSuggestion} className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-3 text-xs animate-in fade-in">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                <Send className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                Propose Profile Update
+              </span>
+              <button type="button" onClick={() => setShowSuggestForm(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+              Your suggested changes will be reviewed by a family editor or owner before updating the tree.
+            </p>
+            {suggestError && (
+              <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px]">
+                {suggestError}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Occupation"
+                value={suggestForm.occupation}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, occupation: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="City / Location"
+                value={suggestForm.location}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, location: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="Intiperu / Surname"
+                value={suggestForm.intiperu}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, intiperu: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="Gotra"
+                value={suggestForm.gotra}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, gotra: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="Native Village"
+                value={suggestForm.nativeVillage}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, nativeVillage: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="Native Script Name"
+                value={suggestForm.teluguName}
+                onChange={(e) => setSuggestForm(prev => ({ ...prev, teluguName: e.target.value }))}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              />
+            </div>
+            <textarea
+              rows={2}
+              placeholder="Biography update..."
+              value={suggestForm.bio}
+              onChange={(e) => setSuggestForm(prev => ({ ...prev, bio: e.target.value }))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+            />
+            <input
+              type="text"
+              placeholder="Optional note for the admin (e.g. Verified from wedding card)"
+              value={suggestForm.note}
+              onChange={(e) => setSuggestForm(prev => ({ ...prev, note: e.target.value }))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSuggestForm(false)}
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={suggestSubmitting}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5"
+              >
+                <Send className="w-3 h-3" />
+                {suggestSubmitting ? 'Sending...' : 'Submit Suggestion'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Life Timeline */}
+        {!isPrivacyActive && Array.isArray(member.lifeEvents) && member.lifeEvents.length > 0 && (
+          <div className="space-y-3">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-indigo-500" /> Life Timeline ({member.lifeEvents.length})
+            </h4>
+            <div className="relative pl-4 border-l-2 border-indigo-200 dark:border-indigo-900/70 space-y-3">
+              {[...member.lifeEvents]
+                .sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999))
+                .map((ev, idx) => (
+                  <div key={ev.id || idx} className="relative p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
+                    <span className="absolute -left-[22px] top-3.5 w-2.5 h-2.5 rounded-full bg-indigo-500 ring-4 ring-white dark:ring-slate-900" />
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">{ev.title}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {ev.category && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-[10px] font-semibold capitalize">
+                            {ev.category}
+                          </span>
+                        )}
+                        {ev.year && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                            {ev.year}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {ev.description && (
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {ev.description}
+                      </p>
+                    )}
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* Photo Album */}
+        {!isPrivacyActive && Array.isArray(member.gallery) && member.gallery.length > 0 && (
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-emerald-500" /> Memory Album ({member.gallery.length})
+            </h4>
+            <div className="grid grid-cols-3 gap-2">
+              {member.gallery.map((photo, idx) => (
+                <button
+                  key={photo.id || idx}
+                  type="button"
+                  onClick={() => setLightboxPhoto(photo)}
+                  className="group relative aspect-square rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  <img
+                    src={photo.url}
+                    alt={photo.caption || 'Family memory'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                  />
+                  {(photo.caption || photo.year) && (
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-1.5 text-left">
+                      <p className="text-[10px] text-white font-medium truncate">
+                        {photo.year ? `${photo.year} • ` : ''}{photo.caption || ''}
+                      </p>
+                    </div>
+                  )}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -400,8 +712,47 @@ export default function ProfileDrawer({
               <span>Relation</span>
             </button>
           )}
+          {!canEdit && onSuggestEdit && !isPrivacyActive && (
+            <button
+              onClick={handleOpenSuggestForm}
+              className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors shadow-sm"
+            >
+              <Send className="w-3.5 h-3.5" /> Suggest
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Fullscreen Photo Lightbox */}
+      {lightboxPhoto && (
+        <div
+          onClick={() => setLightboxPhoto(null)}
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-in fade-in"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxPhoto(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={lightboxPhoto.url}
+            alt={lightboxPhoto.caption || 'Memory'}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[80dvh] rounded-2xl object-contain shadow-2xl border border-white/10"
+          />
+          {(lightboxPhoto.caption || lightboxPhoto.year) && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="mt-3 px-4 py-2 rounded-full bg-white/10 text-white text-xs font-medium backdrop-blur-md"
+            >
+              {lightboxPhoto.year ? `${lightboxPhoto.year} — ` : ''}
+              {lightboxPhoto.caption || 'Family Memory'}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

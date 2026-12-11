@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { Eye, EyeOff, Lock, Mail, User, ArrowRight, AlertCircle, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -18,6 +18,11 @@ export default function SignupPage() {
   const { register, googleLogin } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromObj = location.state?.from;
+  const from = fromObj
+    ? `${fromObj.pathname || '/tree'}${fromObj.search || ''}${fromObj.hash || ''}`
+    : '/tree';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   const handleSubmit = async (e) => {
@@ -32,7 +37,7 @@ export default function SignupPage() {
     setIsSubmitting(true);
     try {
       await register(name, email, password);
-      navigate('/tree', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
     } finally {
@@ -44,7 +49,7 @@ export default function SignupPage() {
     setError('');
     try {
       await googleLogin(credentialResponse.credential);
-      navigate('/tree', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(err.message || 'Google sign-in failed. Please try again.');
     }
@@ -250,7 +255,11 @@ export default function SignupPage() {
           {/* Footer links */}
           <div className="mt-6 pt-5 border-t border-slate-300/60 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
             Already have an account?{' '}
-            <Link to="/login" className="font-bold text-teal-600 dark:text-teal-400 hover:text-teal-500 dark:hover:text-teal-300 underline ml-1">
+            <Link
+              to="/login"
+              state={location.state}
+              className="font-bold text-teal-600 dark:text-teal-400 hover:text-teal-500 dark:hover:text-teal-300 underline ml-1"
+            >
               Sign in
             </Link>
           </div>

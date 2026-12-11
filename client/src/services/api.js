@@ -81,6 +81,13 @@ export const authAPI = {
     apiRequest('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
   getMe: () => apiRequest('/auth/me'),
+  forgotPassword: (email) =>
+    apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (token, password) =>
+    apiRequest(`/auth/reset-password/${encodeURIComponent(token)}`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
 };
 
 // -------------------------------------------------------------
@@ -97,6 +104,8 @@ export const familyAPI = {
     apiRequest(`/families/${id}/tree?includeArchived=${includeArchived}`),
   updateLayout: (id, body) =>
     apiRequest(`/families/${id}/layout`, { method: 'PUT', body: JSON.stringify(body) }),
+  importTree: (id, body) =>
+    apiRequest(`/families/${id}/import`, { method: 'POST', body: JSON.stringify(body) }),
   getMemberships: (id) => apiRequest(`/families/${id}/memberships`),
   updateMembershipRole: (id, membershipId, role) =>
     apiRequest(`/families/${id}/memberships/${membershipId}`, {
@@ -149,6 +158,19 @@ export const relationshipAPI = {
 // -------------------------------------------------------------
 export const activityAPI = {
   getActivityLogs: (familyId) => apiRequest(`/activities?familyId=${familyId}`),
+};
+
+// -------------------------------------------------------------
+// VIEWER EDIT SUGGESTIONS API
+// -------------------------------------------------------------
+export const suggestionAPI = {
+  getSuggestions: (familyId) => apiRequest(`/suggestions?familyId=${familyId}`),
+  createSuggestion: (body) =>
+    apiRequest('/suggestions', { method: 'POST', body: JSON.stringify(body) }),
+  approveSuggestion: (id) =>
+    apiRequest(`/suggestions/${id}/approve`, { method: 'POST' }),
+  rejectSuggestion: (id) =>
+    apiRequest(`/suggestions/${id}/reject`, { method: 'POST' }),
 };
 
 // -------------------------------------------------------------

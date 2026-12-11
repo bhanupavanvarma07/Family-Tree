@@ -207,6 +207,7 @@ export interface CrewMember {
 export interface FooterLink {
   label: string
   href?: string
+  onClick?: () => void
 }
 
 export interface FooterColumn {
@@ -561,7 +562,14 @@ const measure = (word: string, family: string): Metrics | null => {
 const useIso = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
 const Link = ({ link, className }: { link: FooterLink; className?: string }) =>
-  link.href ? (
+  link.onClick ? (
+    <button type="button" className={className} onClick={link.onClick}>
+      <span>{link.label}</span>
+      <svg className="dcf-squiggle" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+        <path pathLength={1} d="M1 5 C10 1 16 7 25 4 S40 1 50 4 S66 7 75 4 S90 1 99 4" />
+      </svg>
+    </button>
+  ) : link.href ? (
     <a className={className} href={link.href}>
       <span>{link.label}</span>
       <svg className="dcf-squiggle" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">

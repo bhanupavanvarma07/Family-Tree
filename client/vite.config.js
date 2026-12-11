@@ -16,7 +16,6 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-flow': ['@xyflow/react'],
-          'vendor-elk': ['elkjs/lib/elk.bundled.js'],
           'vendor-motion': ['framer-motion'],
           'vendor-three': ['three'],
         },

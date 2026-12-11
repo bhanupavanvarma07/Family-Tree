@@ -441,6 +441,113 @@ export async function removeMembership(req, res, next) {
   }
 }
 
+// POST /api/families/:id/import (Import JSON or parsed GEDCOM backup into family tree)
+export async function importTreeData(req, res, next) {
+  try {
+    const familyId = req.params.id;
+    const { members = [], unions = [], relationships = [] } = req.body;
+
+    if (!Array.isArray(members) || members.length === 0) {
+      return res.status(400).json({ success: false, message: 'At least one family member is required to import.' });
+    }
+    if (members.length > 400 || unions.length > 400 || relationships.length > 800) {
+      return res.status(400).json({ success: false, message: 'Import exceeds maximum batch size (400 members).' });
+    }
+
+    const memberIdMap = new Map();
+    const createdMembers = [];
+
+    for (const m of members) {
+      if (!m || !m.firstName || !String(m.firstName).trim()) continue;
+      const doc = await FamilyMember.create({
+        familyId,
+        firstName: sanitizeString(String(m.firstName)),
+        lastName: sanitizeString(String(m.lastName || '')),
+        gender: ['male', 'female', 'other'].includes(m.gender) ? m.gender : 'other',
+        isAlive: m.isAlive !== false,
+        dateOfBirth: m.dateOfBirth || null,
+        dateOfDeath: m.dateOfDeath || null,
+        occupation: sanitizeString(String(m.occupation || '')),
+        location: sanitizeString(String(m.location || '')),
+        bio: sanitizeString(String(m.bio || '')),
+        gotra: sanitizeString(String(m.gotra || '')),
+        intiperu: sanitizeString(String(m.intiperu || '')),
+        nativeVillage: sanitizeString(String(m.nativeVillage || '')),
+        teluguName: sanitizeString(String(m.teluguName || '')),
+        birthOrder: m.birthOrder ? Number(m.birthOrder) || null : null,
+      });
+      if (m.id) memberIdMap.set(String(m.id), doc._id);
+      if (m._id) memberIdMap.set(String(m._id), doc._id);
+      createdMembers.push(doc);
+    }
+
+    const unionIdMap = new Map();
+    const createdUnions = [];
+
+    for (const u of (Array.isArray(unions) ? unions : [])) {
+      const p1 = memberIdMap.get(String(u.partner1Id || ''));
+      const p2 = memberIdMap.get(String(u.partner2Id || ''));
+      if (!p1 || !p2 || p1.toString() === p2.toString()) continue;
+
+      const doc = await FamilyUnion.create({
+        familyId,
+        partner1Id: p1,
+        partner2Id: p2,
+        status: ['married', 'partner', 'divorced', 'separated', 'widowed'].includes(u.status) ? u.status : 'married',
+        marriageDate: u.marriageDate || null,
+        divorceDate: u.divorceDate || null,
+        notes: sanitizeString(String(u.notes || '')),
+      });
+      if (u.id) unionIdMap.set(String(u.id), doc._id);
+      if (u._id) unionIdMap.set(String(u._id), doc._id);
+      createdUnions.push(doc);
+    }
+
+    const createdRelationships = [];
+    for (const r of (Array.isArray(relationships) ? relationships : [])) {
+      const childId = memberIdMap.get(String(r.childId || ''));
+      if (!childId) continue;
+
+      const unionId = r.unionId ? unionIdMap.get(String(r.unionId)) : null;
+      const singleParentId = r.singleParentId ? memberIdMap.get(String(r.singleParentId)) : null;
+      if (!unionId && !singleParentId) continue;
+
+      const doc = await Relationship.create({
+        familyId,
+        unionId: unionId || null,
+        singleParentId: singleParentId || null,
+        childId,
+        relationshipType: ['biological', 'adoptive', 'step', 'foster', 'guardian'].includes(r.relationshipType)
+          ? r.relationshipType
+          : 'biological',
+      });
+      createdRelationships.push(doc);
+    }
+
+    try {
+      await ActivityLog.create({
+        familyId,
+        performedBy: req.user._id,
+        action: 'TREE_IMPORTED',
+        targetType: 'Family',
+        targetId: familyId.toString(),
+        summary: `Imported ${createdMembers.length} members, ${createdUnions.length} unions, and ${createdRelationships.length} relationships`,
+      });
+    } catch (e) {}
+
+    res.status(201).json({
+      success: true,
+      imported: {
+        members: createdMembers.length,
+        unions: createdUnions.length,
+        relationships: createdRelationships.length,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // DELETE /api/families/:id (Delete family tree)
 export async function deleteFamily(req, res, next) {
   try {

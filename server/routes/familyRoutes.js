@@ -9,6 +9,7 @@ import {
   getFamilyMemberships,
   updateMembershipRole,
   removeMembership,
+  importTreeData,
   deleteFamily,
 } from '../controllers/familyController.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -25,6 +26,7 @@ router.get('/:id', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyBy
 router.delete('/:id', requireFamilyRole(['owner']), deleteFamily);
 router.get('/:id/tree', requireFamilyRole(['owner', 'editor', 'viewer']), getCompleteTree);
 router.put('/:id/layout', requireFamilyRole(['owner', 'editor']), updateFamilyLayout);
+router.post('/:id/import', requireFamilyRole(['owner', 'editor']), importTreeData);
 
 // Collaborator memberships
 router.get('/:id/memberships', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyMemberships);
