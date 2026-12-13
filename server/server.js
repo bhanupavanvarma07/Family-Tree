@@ -146,7 +146,12 @@ app.use(sanitizeInputs);
 // 6. Cookie Parser
 app.use(cookieParser());
 
-// 7. Apply General Rate Limiter to all API routes
+// 7. Prevent browser/proxy caching of private & auth API responses + Apply General Rate Limiter
+app.use('/api/', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
 app.use('/api/', generalApiLimiter);
 
 // Health Check Endpoint with live MongoDB readiness
@@ -207,6 +212,10 @@ function startServer(portToTry) {
     }
   });
 
+  server.requestTimeout = 30000;
+  server.headersTimeout = 35000;
+  server.keepAliveTimeout = 65000;
+
   return server;
 }
 
@@ -218,35 +227,7 @@ async function startApp() {
     // Connect to MongoDB first
     await connectDB();
 
-    // Preserve existing family-code backfill
-    try {
-      const { default: Family } = await import('./models/Family.js');
-
-      const unassigned = await Family.find({
-        $or: [
-          { familyCode: null },
-          { familyCode: { $exists: false } },
-          { familyCode: '' },
-        ],
-      });
-
-      for (const fam of unassigned) {
-        const prefix =
-          (fam.familyName || 'FAM')
-            .replace(/[^a-zA-Z0-9]/g, '')
-            .toUpperCase()
-            .slice(0, 5) || 'FAM';
-
-        fam.familyCode = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
-        await fam.save();
-
-        console.log(`Assigned Family ID: ${fam.familyCode}`);
-      }
-    } catch (error) {
-      console.error('Family-code backfill warning:', error.message);
-    }
-
-    // Start API only after database connection
+    // Start API only after database connection (migrations live in server/scripts/backfillFamilyCodes.js)
     activeServer = startServer(PORT);
   } catch (error) {
     console.error('F@milyTree startup failed:', error.message);

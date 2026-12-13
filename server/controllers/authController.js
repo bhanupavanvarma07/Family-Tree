@@ -9,8 +9,16 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 function generateTokens(userId) {
-  const accessToken = jwt.sign({ id: userId }, getAccessSecret(), { expiresIn: '15m' });
-  const refreshToken = jwt.sign({ id: userId }, getRefreshSecret(), { expiresIn: '7d' });
+  const accessToken = jwt.sign(
+    { id: userId, jti: crypto.randomUUID() },
+    getAccessSecret(),
+    { expiresIn: '15m' }
+  );
+  const refreshToken = jwt.sign(
+    { id: userId, jti: crypto.randomUUID() },
+    getRefreshSecret(),
+    { expiresIn: '7d' }
+  );
   return { accessToken, refreshToken };
 }
 

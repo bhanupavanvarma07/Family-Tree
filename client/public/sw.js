@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'familytree-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const APP_SHELL = ['/index.html', '/manifest.webmanifest', '/icon.svg', '/theme-init.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
     );
     return;
   }

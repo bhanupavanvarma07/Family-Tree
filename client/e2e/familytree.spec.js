@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('F@milyTree End-to-End Critical Journeys', () => {
-  test('Registration, session restore, create family, add members/relationships, invitation acceptance, RBAC, and logout/login', async ({
+  test('Registration, session restore, family creation, member/partner/child creation, invite create & accept, viewer/owner RBAC, and logout/login', async ({
     page,
     browser,
   }) => {
@@ -26,7 +26,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     const newTreeBtn = page.getByRole('button', { name: /New Tree Structure/i }).first();
     if (await newTreeBtn.isVisible().catch(() => false)) {
       await newTreeBtn.click();
-      await page.getByPlaceholder(/e\.g\.|Surya Dynasty|Family Name/i).first().fill('E2E Lineage');
+      await page.getByPlaceholder(/Sharma Family Heritage/i).fill('E2E Dynasty');
       await page.getByRole('button', { name: /Create Family Tree|Create Tree/i }).last().click();
     }
 
@@ -79,7 +79,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       await page.keyboard.press('Escape').catch(() => {});
     }
 
-    // 6. Test Join-by-Code Viewer Permissions (least-privilege Viewer sees View-Only badge)
+    // 6. Test Join-by-Code Viewer Permissions & Verify Owner-only controls hidden from Viewer
     const familyBadgeText = await page.locator('text=/ID:/i').first().innerText().catch(() => '');
     const familyCode = familyBadgeText.replace(/.*ID:\s*/i, '').trim();
     if (familyCode) {
@@ -97,6 +97,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       await viewerPage.getByRole('button', { name: /Join Tree|Join Family/i }).last().click();
 
       await expect(viewerPage.getByText(/View-Only/i).first()).toBeVisible();
+      await expect(viewerPage.getByRole('button', { name: /^Fix Layout$|^Fixed$/i })).toHaveCount(0);
       await viewerCtx.close();
     }
 
@@ -113,14 +114,26 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await expect(page).toHaveURL(/\/tree/);
   });
 
-  test('Mobile Navigation (390x844): no horizontal overflow and mobile menu works', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    const hasOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1
-    );
-    expect(hasOverflow).toBe(false);
+  test('Responsive Layouts & Zero Horizontal Overflow across 390x844, 768x1024, 1024x768, and 1440x900', async ({
+    page,
+  }) => {
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+      { width: 1440, height: 900 },
+    ];
 
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(hasOverflow, `Overflow detected at ${vp.width}x${vp.height}`).toBe(false);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: /Toggle navigation menu/i }).click();
     await expect(page.getByRole('button', { name: /Join with Family ID/i })).toBeVisible();
   });

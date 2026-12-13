@@ -191,6 +191,8 @@ export const familyAPI = {
     apiRequest('/families/join', { method: 'POST', body: JSON.stringify({ familyCode }) }),
   getMyFamilies: () => apiRequest('/families'),
   getFamilyById: (id) => apiRequest(`/families/${encodeURIComponent(id)}`),
+  updateFamily: (id, body) =>
+    apiRequest(`/families/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteFamily: (id) => apiRequest(`/families/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getCompleteTree: (id, includeArchived = false) =>
     apiRequest(`/families/${encodeURIComponent(id)}/tree?includeArchived=${includeArchived}`),

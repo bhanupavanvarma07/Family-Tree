@@ -3,7 +3,16 @@ import FamilyMember from '../models/FamilyMember.js';
 import Relationship from '../models/Relationship.js';
 import FamilyUnion from '../models/FamilyUnion.js';
 import ActivityLog from '../models/ActivityLog.js';
+import EditSuggestion from '../models/EditSuggestion.js';
+import { deleteFromCloudinaryByUrl } from '../config/cloudinary.js';
 import { sanitizeString } from '../utils/sanitizer.js';
+
+function sanitizeImageUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (/^(https?:\/\/|data:image\/)/i.test(trimmed)) return trimmed;
+  return '';
+}
 
 function sanitizeGallery(list) {
   if (!Array.isArray(list)) return [];
@@ -82,7 +91,7 @@ export async function addMember(req, res, next) {
       teluguName: sanitizeString(teluguName || ''),
       gallery: sanitizeGallery(gallery),
       lifeEvents: sanitizeLifeEvents(lifeEvents),
-      profileImage: profileImage || '',
+      profileImage: sanitizeImageUrl(profileImage),
       generation: Number(generation) || 1,
       birthOrder: birthOrder !== undefined && birthOrder !== null && birthOrder !== '' ? Number(birthOrder) : null,
     });
@@ -119,6 +128,15 @@ export async function updateMember(req, res, next) {
     delete updates.familyId;
     delete updates.createdAt;
     delete updates.updatedAt;
+    delete updates.userId;
+    delete updates.isDeleted;
+    delete updates.deletedAt;
+    delete updates.deletedBy;
+
+    const previousImageUrl = member.profileImage || '';
+    if (updates.profileImage !== undefined) {
+      updates.profileImage = sanitizeImageUrl(updates.profileImage);
+    }
 
     if (updates.firstName !== undefined) updates.firstName = sanitizeString(updates.firstName);
     if (updates.lastName !== undefined) updates.lastName = sanitizeString(updates.lastName);
@@ -132,18 +150,16 @@ export async function updateMember(req, res, next) {
     if (updates.gallery !== undefined) updates.gallery = sanitizeGallery(updates.gallery);
     if (updates.lifeEvents !== undefined) updates.lifeEvents = sanitizeLifeEvents(updates.lifeEvents);
 
-    if (updates.userId !== undefined) {
-      if (updates.userId && mongoose.Types.ObjectId.isValid(updates.userId)) {
-        // Valid Mongo ObjectId, keep it
-      } else if (updates.userId === null || updates.userId === '') {
-        updates.userId = null;
-      } else {
-        delete updates.userId;
-      }
-    }
-
     Object.assign(member, updates);
     await member.save();
+
+    if (
+      previousImageUrl &&
+      updates.profileImage !== undefined &&
+      updates.profileImage !== previousImageUrl
+    ) {
+      deleteFromCloudinaryByUrl(previousImageUrl).catch(() => {});
+    }
 
     try {
       await ActivityLog.create({
@@ -233,7 +249,8 @@ export async function permanentlyDeleteMember(req, res, next) {
     const member = req.member; // Verified by requireMemberFamilyRole
     const memberId = member._id;
 
-    // Remove relationships linking to or from this member
+    // Remove relationships, unions, suggestions, and member doc cleanly
+    const imageToCleanup = member.profileImage;
     await Promise.all([
       Relationship.deleteMany({
         familyId: member.familyId,
@@ -243,8 +260,13 @@ export async function permanentlyDeleteMember(req, res, next) {
         familyId: member.familyId,
         $or: [{ partner1Id: memberId }, { partner2Id: memberId }],
       }),
+      EditSuggestion.deleteMany({ familyId: member.familyId, memberId }),
       FamilyMember.findByIdAndDelete(memberId),
     ]);
+
+    if (imageToCleanup) {
+      deleteFromCloudinaryByUrl(imageToCleanup).catch(() => {});
+    }
 
     try {
       await ActivityLog.create({

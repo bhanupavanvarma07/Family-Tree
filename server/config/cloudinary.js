@@ -28,14 +28,23 @@ function configureCloudinary() {
   return false;
 }
 
+export function extractCloudinaryPublicId(imageUrl) {
+  if (!imageUrl || typeof imageUrl !== 'string') return null;
+  if (!imageUrl.includes('res.cloudinary.com/')) return null;
+  const match = imageUrl.match(/\/upload\/(?:v\d+\/)?(familytree\/profiles\/[^.?#]+)/i);
+  return match ? match[1] : null;
+}
+
 export async function uploadToCloudinary(buffer, filename) {
   const isConfigured = configureCloudinary();
 
-  // Check if credentials exist
   if (!isConfigured) {
-    console.warn("⚠️ Cloudinary credentials missing in .env. Using mock uploaded image URL.");
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Image storage (Cloudinary) is not configured on the server.');
+    }
+    console.warn('⚠️ Cloudinary credentials missing in .env. Using local development placeholder URL.');
     return {
-      secure_url: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80`,
+      secure_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
       public_id: `mock_${Date.now()}`,
     };
   }
@@ -44,6 +53,7 @@ export async function uploadToCloudinary(buffer, filename) {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder: 'familytree/profiles',
+        resource_type: 'image',
         transformation: [
           { width: 400, height: 400, crop: 'fill', gravity: 'face' },
           { quality: 'auto', fetch_format: 'auto' },
@@ -56,6 +66,20 @@ export async function uploadToCloudinary(buffer, filename) {
     );
     stream.end(buffer);
   });
+}
+
+export async function deleteFromCloudinaryByUrl(imageUrl) {
+  const publicId = extractCloudinaryPublicId(imageUrl);
+  if (!publicId) return false;
+  if (!configureCloudinary()) return false;
+
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    return true;
+  } catch (err) {
+    console.warn(`Cloudinary cleanup warning for ${publicId}:`, err.message);
+    return false;
+  }
 }
 
 export default cloudinary;

@@ -269,6 +269,39 @@ export async function getFamilyById(req, res, next) {
   }
 }
 
+// PUT /api/families/:id (Rename or update family metadata — Owner only)
+export async function updateFamily(req, res, next) {
+  try {
+    const family = req.family;
+    const { familyName, description, defaultLayout } = req.body;
+
+    if (familyName !== undefined) {
+      const cleanName = sanitizeString(String(familyName));
+      if (!cleanName) {
+        return res.status(400).json({ success: false, message: 'Family name cannot be empty.' });
+      }
+      family.familyName = cleanName;
+    }
+
+    if (description !== undefined) {
+      family.description = sanitizeString(String(description));
+    }
+
+    if (defaultLayout !== undefined && ['vertical', 'horizontal'].includes(defaultLayout)) {
+      family.defaultLayout = defaultLayout;
+    }
+
+    await family.save();
+
+    res.json({
+      success: true,
+      family,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // GET /api/families/:id/tree (Core Endpoint)
 export async function getCompleteTree(req, res, next) {
   try {

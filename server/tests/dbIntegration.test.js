@@ -23,7 +23,12 @@ const isSafeTestDb =
   TEST_URI !== process.env.MONGO_URI &&
   !TEST_URI.includes('mongodb+srv://');
 
-test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living privacy, IDOR, cycles & invite single-use', { skip: !isSafeTestDb }, async () => {
+const shouldSkip = !isSafeTestDb && process.env.CI !== 'true';
+
+test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living privacy, IDOR, cycles & invite single-use', { skip: shouldSkip }, async () => {
+  if (!isSafeTestDb) {
+    throw new Error('TEST_MONGO_URI must be configured to a safe non-Atlas MongoDB URI in CI.');
+  }
   await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 5000 });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

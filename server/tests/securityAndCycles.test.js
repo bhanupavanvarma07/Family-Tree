@@ -158,9 +158,10 @@ test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod
   const prevEnv = process.env.NODE_ENV;
 
   try {
-    // 1. Health endpoint + Helmet CSP header in test mode
+    // 1. Health endpoint + Helmet CSP header + no-store Cache-Control in test mode
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
+    assert.ok((healthRes.headers.get('cache-control') || '').includes('no-store'), 'API responses must enforce Cache-Control: no-store');
     const cspHeader = healthRes.headers.get('content-security-policy');
     assert.ok(cspHeader && cspHeader.includes("default-src 'self'"), 'Expected Helmet Content-Security-Policy header');
     assert.ok(cspHeader.includes('https://accounts.google.com/gsi/client'), 'CSP should permit Google Identity script');

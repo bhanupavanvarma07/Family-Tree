@@ -4,6 +4,7 @@ import {
   joinFamilyByCode,
   getMyFamilies,
   getFamilyById,
+  updateFamily,
   getCompleteTree,
   updateFamilyLayout,
   getFamilyMemberships,
@@ -24,6 +25,7 @@ router.post('/', createFamily);
 router.post('/join', joinFamilyLimiter, joinFamilyByCode);
 router.get('/', getMyFamilies);
 router.get('/:id', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyById);
+router.put('/:id', requireFamilyRole(['owner']), updateFamily);
 router.delete('/:id', requireFamilyRole(['owner']), deleteFamily);
 router.get('/:id/tree', requireFamilyRole(['owner', 'editor', 'viewer']), getCompleteTree);
 router.put('/:id/layout', requireFamilyRole(['owner', 'editor']), updateFamilyLayout);

@@ -1190,6 +1190,36 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     }
   }, [loadFamilyFromDb, showToast]);
 
+  // Rename Family Tree (Owner only)
+  const handleRenameFamily = useCallback(async (familyId, nextName) => {
+    if (!nextName || !nextName.trim()) return;
+    const clean = nextName.trim();
+    if (isLiveDb && isMongoId(familyId)) {
+      try {
+        const res = await familyAPI.updateFamily(familyId, { familyName: clean });
+        if (res?.family) {
+          setAvailableFamilies(prev =>
+            prev.map(f => ((f._id || f.id) === familyId ? { ...f, familyName: res.family.familyName } : f))
+          );
+          setFamilyData(prev =>
+            (prev.familyInfo?._id || prev.familyInfo?.id) === familyId
+              ? { ...prev, familyInfo: { ...prev.familyInfo, familyName: res.family.familyName } }
+              : prev
+          );
+          showToast(`Renamed tree to "${res.family.familyName}"`);
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not rename family tree.');
+      }
+      return;
+    }
+
+    setAvailableFamilies(prev =>
+      prev.map(f => ((f._id || f.id) === familyId ? { ...f, familyName: clean } : f))
+    );
+    setFamilyData(prev => ({ ...prev, familyInfo: { ...prev.familyInfo, familyName: clean } }));
+  }, [isLiveDb, showToast]);
+
   // Delete Entire Family Tree from MongoDB (via accessible in-app dialog)
   const handleDeleteFamily = useCallback((familyId) => {
     setDeleteConfirmFamilyId(familyId);
@@ -2245,6 +2275,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onOpenExport={() => setIsExportOpen(true)}
         onOpenNewTreeModal={() => setIsNewTreeOpen(true)}
         onOpenJoinModal={() => setIsJoinOpen(true)}
+        onRenameFamily={handleRenameFamily}
         onDeleteFamily={handleDeleteFamily}
         currentFamily={familyData.familyInfo}
         availableFamilies={availableFamilies}

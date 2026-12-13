@@ -61,6 +61,7 @@ export default function TreeControls({
   onOpenExport,
   onOpenNewTreeModal,
   onOpenJoinModal,
+  onRenameFamily,
   onDeleteFamily,
   currentFamily,
   availableFamilies = [],
@@ -391,6 +392,7 @@ export default function TreeControls({
               onSelectFamily={onSelectFamily}
               onOpenNewTreeModal={onOpenNewTreeModal}
               onOpenJoinModal={onOpenJoinModal}
+              onRenameFamily={onRenameFamily}
               onDeleteFamily={onDeleteFamily}
               isLiveDb={isLiveDb}
               currentUserRole={userRole}

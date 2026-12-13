@@ -16,13 +16,21 @@ export default function NewFamilyModal({
   const [rootBirthYear, setRootBirthYear] = useState('');
   const [rootIsAlive, setRootIsAlive] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!familyName.trim()) return;
-    if (startMode === 'withRoot' && !rootFirstName.trim()) return;
+    setFormError('');
+    if (!familyName.trim()) {
+      setFormError('Please enter a family tree name.');
+      return;
+    }
+    if (startMode === 'withRoot' && !rootFirstName.trim()) {
+      setFormError('Please enter a first name for the founding ancestor.');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -53,7 +61,7 @@ export default function NewFamilyModal({
       onClose();
     } catch (err) {
       console.error("Error creating new family tree:", err);
-      alert(err.message || "Failed to create family tree. Please try again.");
+      setFormError(err.message || "Failed to create family tree. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -87,6 +95,11 @@ export default function NewFamilyModal({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900">
+          {formError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium">
+              {formError}
+            </div>
+          )}
           {/* Tree Info */}
           <div className="space-y-3">
             <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs">1. Tree Information</h4>

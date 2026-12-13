@@ -2,6 +2,10 @@
 
 > An interactive, collaborative online family tree maker and genealogy workspace with attached Couple Cards, bilingual English + Telugu relationship discovery, milestone reminders, and installable PWA support.
 
+- **Live Production App:** [https://family-tree-mauve-beta.vercel.app/](https://family-tree-mauve-beta.vercel.app/)
+- **Interactive Public Demo:** [https://family-tree-mauve-beta.vercel.app/demo](https://family-tree-mauve-beta.vercel.app/demo)
+- **GitHub Repository:** [https://github.com/bhanupavanvarma07/Family-Tree](https://github.com/bhanupavanvarma07/Family-Tree)
+
 ---
 
 ## Architecture Overview
@@ -94,7 +98,7 @@ Family-Tree/
 ## Local Development
 
 ### Prerequisites
-- Node.js 18+ (20+ recommended)
+- **Node.js 22 LTS** (`.nvmrc` pinned to `22`)
 - MongoDB running locally or a separate development MongoDB URI
 
 ### 1. Configure Environment Variables
@@ -138,9 +142,24 @@ npm test
 # Frontend production build check (auto-generates 1200x630 public/og-image.png + Vite dist/)
 npm run build
 
-# Optional: Playwright end-to-end tests (against isolated TEST_MONGO_URI)
+# Playwright end-to-end tests (against isolated TEST_MONGO_URI)
+npx --prefix client playwright install --with-deps chromium
 TEST_MONGO_URI=mongodb://127.0.0.1:27017/familytree_e2e_test npm --prefix client run test:e2e
 ```
+
+---
+
+## Database Migrations
+
+Schema backfills are intentionally separated from application startup (`server/scripts/`):
+- **Legacy `familyCode` Backfill:**
+  ```bash
+  # Dry run first
+  DRY_RUN=true node server/scripts/backfillFamilyCodes.js
+  # Apply safely
+  node server/scripts/backfillFamilyCodes.js
+  ```
+- **Destructive Demo Seeder (`server/utils/seedData.js`):** Blocked automatically in `NODE_ENV=production` or against `mongodb+srv://` Atlas URIs. Requires explicit `ALLOW_DESTRUCTIVE_SEED=true` on local development databases only.
 
 ---
 
