@@ -11,6 +11,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="F@milyTree" />
+    <meta name="google-site-verification" content="Vurx4_fjDWMJvTMU_gY_gSqC-oTTCnw2SIIpfjmtJ1A" />
 
     <title>F@milyTree — Create, Explore &amp; Preserve Your Family History</title>
     <meta
@@ -22,26 +23,31 @@
       content="family tree maker, online family tree, family history, family genealogy, interactive family tree, build a family tree, family relationship visualization"
     />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="/" />
+    <link rel="canonical" href="https://family-tree-mauve-beta.vercel.app/" />
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://family-tree-mauve-beta.vercel.app/" />
     <meta property="og:site_name" content="F@milyTree" />
     <meta property="og:title" content="F@milyTree — Create, Explore &amp; Preserve Your Family History" />
     <meta
       property="og:description"
       content="Create and explore your family history with F@milyTree. Build interactive family trees, connect generations, manage relationships, and preserve your family's story."
     />
-    <meta property="og:image" content="/icon.svg" />
+    <meta property="og:image" content="https://family-tree-mauve-beta.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="F@milyTree — Interactive Family Tree & Genealogy Workspace" />
 
     <!-- Twitter / X Card -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://family-tree-mauve-beta.vercel.app/" />
     <meta name="twitter:title" content="F@milyTree — Create, Explore &amp; Preserve Your Family History" />
     <meta
       name="twitter:description"
       content="Build interactive family trees, connect generations, discover English &amp; Telugu relationships, and preserve your family heritage."
     />
-    <meta name="twitter:image" content="/icon.svg" />
+    <meta name="twitter:image" content="https://family-tree-mauve-beta.vercel.app/og-image.png" />
 
     <!-- Structured Data (WebSite + Organization) -->
     <script type="application/ld+json">
@@ -49,6 +55,7 @@
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "F@milyTree",
+        "url": "https://family-tree-mauve-beta.vercel.app/",
         "description": "Interactive family tree maker and collaborative family genealogy platform for preserving multi-generation heritage.",
         "publisher": {
           "@type": "Organization",
@@ -60,22 +67,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script>
-      (function() {
-        try {
-          var saved = localStorage.getItem('theme');
-          if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-            document.documentElement.classList.remove('light');
-          } else {
-            document.documentElement.classList.add('light');
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {
-          document.documentElement.classList.add('dark');
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="font-['Plus_Jakarta_Sans',sans-serif] antialiased selection:bg-amber-500 selection:text-slate-950">
     <div id="root"></div>

@@ -9,5 +9,4 @@ Disallow: /reset-password
 Disallow: /invite
 Disallow: /api/
 
-# Replace with your live domain sitemap URL after deployment configuration:
-# Sitemap: https://your-production-domain.com/sitemap.xml
+Sitemap: https://family-tree-mauve-beta.vercel.app/sitemap.xml
