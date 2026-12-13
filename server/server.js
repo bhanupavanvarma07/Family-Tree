@@ -66,10 +66,42 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-// 1. HTTP Security Headers with Helmet
+// 1. HTTP Security Headers with Helmet (including CSP)
 app.use(
   helmet({
-    contentSecurityPolicy: false, // Managed by frontend host/CORS
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", 'https://accounts.google.com/gsi/client'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com/gsi/style'],
+        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+        imgSrc: [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://res.cloudinary.com',
+          'https://images.unsplash.com',
+          'https://lh3.googleusercontent.com',
+          'https://*.googleusercontent.com',
+        ],
+        mediaSrc: ["'self'", 'blob:'],
+        connectSrc: [
+          "'self'",
+          ...allowedOrigins,
+          'https://accounts.google.com',
+          'https://oauth2.googleapis.com',
+          'https://res.cloudinary.com',
+          'https://images.unsplash.com',
+          'https://*.googleusercontent.com',
+        ],
+        frameSrc: ["'self'", 'https://accounts.google.com'],
+        workerSrc: ["'self'", 'blob:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );

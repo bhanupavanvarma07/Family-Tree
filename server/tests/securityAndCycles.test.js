@@ -10,6 +10,7 @@ import {
   hashToken,
 } from '../config/authConfig.js';
 import { isValidImageMagicBytes } from '../routes/uploadRoutes.js';
+import { isDestructiveSeedBlocked } from '../utils/seedData.js';
 import { sanitizeObject } from '../utils/sanitizer.js';
 import { app } from '../server.js';
 
@@ -61,7 +62,7 @@ test('Cycle Validator: blocks self-parenting and multi-generation union loops wh
   assert.equal(validRes.isValid, true);
 });
 
-test('AuthConfig: enforces strict secrets in production and hashes tokens deterministically', () => {
+test('AuthConfig & SeedGuard: enforces strict secrets and blocks destructive seed in production/Atlas', () => {
   const prevEnv = process.env.NODE_ENV;
   const prevJwt = process.env.JWT_SECRET;
   const prevRef = process.env.JWT_REFRESH_SECRET;
@@ -86,6 +87,31 @@ test('AuthConfig: enforces strict secrets in production and hashes tokens determ
     assert.equal(h1, h2);
     assert.notEqual(h1, 'raw_jwt_value');
     assert.equal(h1.length, 64);
+
+    assert.equal(isDestructiveSeedBlocked({ NODE_ENV: 'production', ALLOW_DESTRUCTIVE_SEED: 'true' }), true);
+    assert.equal(
+      isDestructiveSeedBlocked({
+        NODE_ENV: 'development',
+        MONGO_URI: 'mongodb+srv://user:pass@cluster0.example.mongodb.net/',
+        ALLOW_DESTRUCTIVE_SEED: 'true',
+      }),
+      true
+    );
+    assert.equal(
+      isDestructiveSeedBlocked({
+        NODE_ENV: 'development',
+        MONGO_URI: 'mongodb://127.0.0.1:27017/familytree_local',
+      }),
+      true
+    );
+    assert.equal(
+      isDestructiveSeedBlocked({
+        NODE_ENV: 'development',
+        MONGO_URI: 'mongodb://127.0.0.1:27017/familytree_local',
+        ALLOW_DESTRUCTIVE_SEED: 'true',
+      }),
+      false
+    );
   } finally {
     process.env.NODE_ENV = prevEnv;
     if (prevJwt === undefined) delete process.env.JWT_SECRET;
@@ -124,33 +150,46 @@ test('Sanitizer: strips XSS vectors while preserving password characters', () =>
   assert.equal(out.password, 'My<Strong>Pass123!');
 });
 
-test('Express HTTP Security: health, unauthenticated 401, cookie-bypass blocked, malformed JSON 400, blocked CORS 403', async () => {
+test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod, unauth 401, cookie-bypass blocked, malformed JSON 400, CORS 403', async () => {
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
+  const prevEnv = process.env.NODE_ENV;
 
   try {
-    // 1. Health endpoint responds cleanly
+    // 1. Health endpoint + Helmet CSP header in test mode
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
+    const cspHeader = healthRes.headers.get('content-security-policy');
+    assert.ok(cspHeader && cspHeader.includes("default-src 'self'"), 'Expected Helmet Content-Security-Policy header');
+    assert.ok(cspHeader.includes('https://accounts.google.com/gsi/client'), 'CSP should permit Google Identity script');
     const healthJson = await healthRes.json();
     assert.equal(healthJson.service, 'F@milyTree API');
-    assert.ok(['connected', 'disconnected'].includes(healthJson.database));
+    assert.equal(healthJson.database, 'disconnected');
 
-    // 2. Unauthenticated protected endpoints reject with 401
+    // 2. Health returns 503 degraded in production when MongoDB is disconnected
+    process.env.NODE_ENV = 'production';
+    const prodHealthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(prodHealthRes.status, 503);
+    const prodHealthJson = await prodHealthRes.json();
+    assert.equal(prodHealthJson.status, 'degraded');
+    assert.equal(prodHealthJson.database, 'disconnected');
+    process.env.NODE_ENV = prevEnv;
+
+    // 3. Unauthenticated protected endpoints reject with 401
     for (const path of ['/api/auth/me', '/api/families', '/api/suggestions?familyId=65f1a2b3c4d5e6f7a8b9c0d1']) {
       const r = await fetch(`${baseUrl}${path}`);
       assert.equal(r.status, 401, `Expected 401 for unauthenticated ${path}`);
     }
 
-    // 3. Refresh cookie alone MUST NOT bypass requireAuth on resource endpoints
+    // 4. Refresh cookie alone MUST NOT bypass requireAuth on resource endpoints
     const cookieBypassRes = await fetch(`${baseUrl}/api/families`, {
       headers: { Cookie: 'refreshToken=forged_or_cookie_only_token' },
     });
     assert.equal(cookieBypassRes.status, 401);
 
-    // 4. Malformed JSON payload triggers 400 error handler
+    // 5. Malformed JSON payload triggers 400 error handler
     const badJsonRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -160,12 +199,13 @@ test('Express HTTP Security: health, unauthenticated 401, cookie-bypass blocked,
     const badJsonBody = await badJsonRes.json();
     assert.equal(badJsonBody.success, false);
 
-    // 5. Unauthorized CORS origin rejected with 403
+    // 6. Unauthorized CORS origin rejected with 403
     const corsRes = await fetch(`${baseUrl}/api/health`, {
       headers: { Origin: 'https://evil-attacker.example.com' },
     });
     assert.equal(corsRes.status, 403);
   } finally {
+    process.env.NODE_ENV = prevEnv;
     await new Promise((resolve) => server.close(resolve));
   }
 });

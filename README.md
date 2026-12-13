@@ -87,7 +87,7 @@ Family-Tree/
 - **In-Memory Access Tokens + Rotating HTTP-Only Cookies:** Frontend stores the short-lived (`15m`) JWT access token strictly in JavaScript memory (`never localStorage`), restoring sessions silently on reload via `POST /api/auth/refresh` backed by a SHA-256 hashed `httpOnly`, `secure`, `SameSite` refresh cookie with rotation and reuse invalidation.
 - **Single-Flight Concurrency Control:** Simultaneous `401` responses share one `/api/auth/refresh` flight and retry once cleanly without refresh loops.
 - **CSRF & CORS Defense:** Cookie-backed `/refresh` and `/logout` require `X-Requested-With: XMLHttpRequest` (enforcing CORS preflight against exact `CLIENT_URL` origins). Production fails fast if `JWT_SECRET`, `JWT_REFRESH_SECRET`, or `MONGO_URI` is missing or insecure.
-- **Input, Injection & Upload Defense:** Helmet headers, payload size limits (`1mb`), Mongo operator sanitization (`express-mongo-sanitize`), script/event-handler sanitization, image magic-byte buffer verification (`JPEG`/`PNG`/`WEBP`/`GIF`), and tiered endpoint rate limits.
+- **Input, Injection & Upload Defense:** Strict Content Security Policy (via Helmet and Vercel headers with external `/theme-init.js` so `script-src` avoids `'unsafe-inline'`), payload size limits (`1mb`), Mongo operator sanitization (`express-mongo-sanitize`), script/event-handler sanitization, image magic-byte buffer verification (`JPEG`/`PNG`/`WEBP`/`GIF`), guarded seed script (`seedData.js` blocked in production/Atlas), and tiered endpoint rate limits.
 
 ---
 
@@ -135,8 +135,11 @@ TEST_MONGO_URI=mongodb://127.0.0.1:27017/familytree_test npm test
 cd client
 npm test
 
-# Frontend production build check
+# Frontend production build check (auto-generates 1200x630 public/og-image.png + Vite dist/)
 npm run build
+
+# Optional: Playwright end-to-end tests (against isolated TEST_MONGO_URI)
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/familytree_e2e_test npm --prefix client run test:e2e
 ```
 
 ---

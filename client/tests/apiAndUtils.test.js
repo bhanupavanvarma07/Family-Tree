@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Minimal localStorage mock before importing api.js to verify zero token persistence in storage
 const storageBacking = new Map();
@@ -56,7 +62,6 @@ test('API Client: keeps access token strictly in memory & handles single-flight 
       });
     };
 
-    // Fire 4 concurrent requests expecting only ONE /auth/refresh execution
     const results = await Promise.all([
       familyAPI.getMyFamilies(),
       familyAPI.getMyFamilies(),
@@ -65,7 +70,7 @@ test('API Client: keeps access token strictly in memory & handles single-flight 
     ]);
 
     assert.equal(refreshCalls, 1);
-    assert.equal(apiCalls, 8); // 4 initial 401s + 4 retries
+    assert.equal(apiCalls, 8);
     assert.equal(getAccessToken(), 'fresh_tok_123');
     assert.equal(localStorage.getItem('token'), null);
     results.forEach((r) => assert.equal(r.families[0]._id, 'f1'));
@@ -82,7 +87,6 @@ test('API Client: handles non-JSON HTML error pages and refresh failure without 
   });
 
   try {
-    // 1. HTML 502 Bad Gateway response
     globalThis.fetch = async () =>
       new Response('<html><body>Bad Gateway</body></html>', {
         status: 502,
@@ -94,7 +98,6 @@ test('API Client: handles non-JSON HTML error pages and refresh failure without 
       (err) => err.status === 502 && err.message.includes('HTTP 502')
     );
 
-    // 2. Refresh fails after 401 -> calls sessionExpiredHandler once and stops
     setAccessToken('stale_tok');
     globalThis.fetch = async (url) => {
       if (String(url).endsWith('/auth/refresh')) {
@@ -193,7 +196,6 @@ test('Layout Engine: builds 250-member tree cleanly without overlap in vertical 
       generation: Math.floor(i / 50) + 1,
     });
   }
-  // Connect pairs as parents and cascade children
   for (let i = 0; i < 80; i++) {
     const p1 = `m_${i * 2}`;
     const p2 = `m_${i * 2 + 1}`;
@@ -213,4 +215,19 @@ test('Layout Engine: builds 250-member tree cleanly without overlap in vertical 
   assert.ok(vert.nodes.length > 0);
   assert.ok(horiz.nodes.length > 0);
   assert.ok(elapsedMs < 3000, `250-member layout took too long: ${elapsedMs}ms`);
+});
+
+test('PWA Service Worker & Vercel Config: blocks /api caching, scopes cache cleanup, and enforces strict CSP', () => {
+  const swSource = fs.readFileSync(path.resolve(__dirname, '../public/sw.js'), 'utf8');
+  assert.ok(swSource.includes("url.pathname.startsWith('/api')"), 'SW must bypass /api routes');
+  assert.ok(swSource.includes("url.pathname.startsWith('/auth')"), 'SW must bypass /auth routes');
+  assert.ok(swSource.includes("cache: 'no-store'"), 'SW must fetch navigation HTML with no-store');
+  assert.ok(swSource.includes('k.startsWith(CACHE_PREFIX)'), 'SW must only clean own prefixed caches');
+
+  const vercelJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'));
+  const allHeaders = vercelJson.headers.flatMap((h) => h.headers);
+  const csp = allHeaders.find((h) => h.key === 'Content-Security-Policy');
+  assert.ok(csp && !csp.value.includes("script-src 'self' 'unsafe-inline'"), 'script-src should not use unsafe-inline');
+  assert.ok(csp.value.includes('https://accounts.google.com/gsi/client'));
+  assert.ok(csp.value.includes('https://res.cloudinary.com'));
 });

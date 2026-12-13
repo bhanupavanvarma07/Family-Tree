@@ -11,7 +11,18 @@ import FamilyMembership from '../models/FamilyMembership.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { connectDB } from '../config/db.js';
 
+export function isDestructiveSeedBlocked(env = process.env) {
+  if (env.NODE_ENV === 'production') return true;
+  if ((env.MONGO_URI || '').includes('mongodb+srv://')) return true;
+  return env.ALLOW_DESTRUCTIVE_SEED !== 'true';
+}
+
 export async function seedBenchmarkData() {
+  if (isDestructiveSeedBlocked(process.env)) {
+    console.error('❌ Refusing to run destructive seedData.js without explicit ALLOW_DESTRUCTIVE_SEED=true on a local/non-Atlas database.');
+    process.exit(1);
+  }
+
   const isConnected = await connectDB();
   if (!isConnected) {
     console.warn("⚠️ Skipping seed: No active MongoDB connection.");

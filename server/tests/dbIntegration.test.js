@@ -23,7 +23,7 @@ const isSafeTestDb =
   TEST_URI !== process.env.MONGO_URI &&
   !TEST_URI.includes('mongodb+srv://');
 
-test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, and invitation single-use', { skip: !isSafeTestDb }, async () => {
+test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living privacy, IDOR, cycles & invite single-use', { skip: !isSafeTestDb }, async () => {
   await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 5000 });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -34,7 +34,7 @@ test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, a
   const createdUserIds = [];
 
   try {
-    // 1. Register Owner
+    // 1. Register Owner A
     const ownerEmail = `owner_${Date.now()}@test.local`;
     const regOwnerRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -44,9 +44,8 @@ test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, a
     assert.equal(regOwnerRes.status, 201);
     const ownerData = await regOwnerRes.json();
     createdUserIds.push(ownerData.user._id);
-    const ownerToken = ownerData.accessToken;
     const ownerCookie = (regOwnerRes.headers.get('set-cookie') || '').split(';')[0];
-    assert.ok(ownerToken);
+    assert.ok(ownerData.accessToken);
     assert.ok(ownerCookie.startsWith('refreshToken='));
 
     // 2. Refresh token rotation & reuse revocation
@@ -56,28 +55,41 @@ test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, a
     });
     assert.equal(refRes.status, 200);
     const refJson = await refRes.json();
+    const rotatedCookie = (refRes.headers.get('set-cookie') || '').split(';')[0];
     assert.ok(refJson.accessToken);
+    assert.ok(refJson.user?.email === ownerEmail);
 
-    // Reusing old cookie must fail with 401
+    // Reusing stale pre-rotation cookie must fail with 401
     const reuseRes = await fetch(`${baseUrl}/auth/refresh`, {
       method: 'POST',
       headers: { Cookie: ownerCookie, 'X-Requested-With': 'XMLHttpRequest' },
     });
     assert.equal(reuseRes.status, 401);
 
-    // 3. Create Family
-    const famRes = await fetch(`${baseUrl}/families`, {
+    // Re-login after reuse revocation so session is clean
+    const loginRes = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refJson.accessToken}` },
-      body: JSON.stringify({ familyName: 'Test Dynasty' }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ownerEmail, password: 'Password123' }),
     });
-    assert.equal(famRes.status, 201);
-    const famJson = await famRes.json();
-    const familyId = famJson.family._id;
-    const familyCode = famJson.family.familyCode;
+    assert.equal(loginRes.status, 200);
+    const loginJson = await loginRes.json();
+    const ownerToken = loginJson.accessToken;
+    const ownerAuthCookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    // 3. Create Family A (Owner A) & Family B (separate owner) for cross-family IDOR tests
+    const famARes = await fetch(`${baseUrl}/families`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ familyName: 'Dynasty A' }),
+    });
+    assert.equal(famARes.status, 201);
+    const famAJson = await famARes.json();
+    const familyId = famAJson.family._id;
+    const familyCode = famAJson.family.familyCode;
     createdFamilyIds.push(familyId);
 
-    // 4. Register Second User & Join by Code -> must default to 'viewer'
+    // 4. Register User B (Viewer via Join Code) & User C (Editor via Invite Link + separate Family B)
     const viewerEmail = `viewer_${Date.now()}@test.local`;
     const regViewerRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -96,7 +108,7 @@ test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, a
     const joinJson = await joinRes.json();
     assert.equal(joinJson.role, 'viewer');
 
-    // 5. Viewer CANNOT add a member (403 Forbidden)
+    // Viewer CANNOT mutate members (403 Forbidden)
     const viewerWriteRes = await fetch(`${baseUrl}/members`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerData.accessToken}` },
@@ -104,33 +116,119 @@ test('Isolated DB E2E: auth rotation, RBAC (owner vs viewer), cycle rejection, a
     });
     assert.equal(viewerWriteRes.status, 403);
 
-    // 6. Owner CAN add members & test backend cycle rejection
+    // 5. Owner adds living member with PII + checks Living Member PII Privacy for Viewer
     const m1Res = await fetch(`${baseUrl}/members`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refJson.accessToken}` },
-      body: JSON.stringify({ familyId, firstName: 'Parent', lastName: 'One', gender: 'male' }),
-    });
-    const m2Res = await fetch(`${baseUrl}/members`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refJson.accessToken}` },
-      body: JSON.stringify({ familyId, firstName: 'Child', lastName: 'Two', gender: 'female' }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        familyId,
+        firstName: 'LivingParent',
+        lastName: 'Varma',
+        gender: 'male',
+        isAlive: true,
+        dateOfBirth: { year: 1978, month: 5, day: 12 },
+        location: 'Hyderabad Secret Address',
+        bio: 'Private personal biography',
+        gotra: 'Vasishta',
+      }),
     });
     const m1 = (await m1Res.json()).member;
+    assert.equal(m1.location, 'Hyderabad Secret Address');
+
+    const viewerTreeRes = await fetch(`${baseUrl}/families/${familyId}/tree`, {
+      headers: { Authorization: `Bearer ${viewerData.accessToken}` },
+    });
+    assert.equal(viewerTreeRes.status, 200);
+    const viewerTreeJson = await viewerTreeRes.json();
+    const maskedMember = viewerTreeJson.members.find((x) => x._id === m1._id);
+    assert.equal(maskedMember.dateOfBirth.year, null);
+    assert.equal(maskedMember.location, '');
+    assert.equal(maskedMember.bio, '');
+    assert.equal(maskedMember.gotra, '');
+
+    // 6. Editor Invitation Single-Use & Cross-Family IDOR Check
+    const editorEmail = `editor_${Date.now()}@test.local`;
+    const regEditorRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Editor User', email: editorEmail, password: 'Password123' }),
+    });
+    const editorData = await regEditorRes.json();
+    createdUserIds.push(editorData.user._id);
+
+    // Editor creates their own isolated Family B
+    const famBRes = await fetch(`${baseUrl}/families`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${editorData.accessToken}` },
+      body: JSON.stringify({ familyName: 'Private Family B' }),
+    });
+    const famB = (await famBRes.json()).family;
+    createdFamilyIds.push(famB._id);
+
+    // Owner A tries IDOR access on Family B -> MUST get 403 Forbidden
+    const idorReadRes = await fetch(`${baseUrl}/families/${famB._id}/tree`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(idorReadRes.status, 403);
+
+    // Owner A invites User C as 'editor' into Family A
+    const invCreateRes = await fetch(`${baseUrl}/invitations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ familyId, invitedEmail: editorEmail, role: 'editor' }),
+    });
+    assert.equal(invCreateRes.status, 201);
+    const { rawToken } = await invCreateRes.json();
+
+    // First accept succeeds
+    const acceptRes1 = await fetch(`${baseUrl}/invitations/accept/${rawToken}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${editorData.accessToken}` },
+    });
+    assert.equal(acceptRes1.status, 200);
+    assert.equal((await acceptRes1.json()).role, 'editor');
+
+    // Second accept with same token MUST fail (single-use)
+    const acceptRes2 = await fetch(`${baseUrl}/invitations/accept/${rawToken}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${viewerData.accessToken}` },
+    });
+    assert.equal(acceptRes2.status, 400);
+
+    // Editor CAN now add child to Family A, and cycle validator rejects child -> parent loop
+    const m2Res = await fetch(`${baseUrl}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${editorData.accessToken}` },
+      body: JSON.stringify({ familyId, firstName: 'Child', lastName: 'Varma', gender: 'female' }),
+    });
+    assert.equal(m2Res.status, 201);
     const m2 = (await m2Res.json()).member;
 
     const relOk = await fetch(`${baseUrl}/relationships`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refJson.accessToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${editorData.accessToken}` },
       body: JSON.stringify({ familyId, singleParentId: m1._id, childId: m2._id }),
     });
     assert.equal(relOk.status, 201);
 
     const relCycle = await fetch(`${baseUrl}/relationships`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${refJson.accessToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${editorData.accessToken}` },
       body: JSON.stringify({ familyId, singleParentId: m2._id, childId: m1._id }),
     });
     assert.equal(relCycle.status, 400);
+
+    // 7. Logout revokes refresh session
+    const logoutRes = await fetch(`${baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: ownerAuthCookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(logoutRes.status, 200);
+    const afterLogoutRefresh = await fetch(`${baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: ownerAuthCookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(afterLogoutRefresh.status, 401);
   } finally {
     if (createdFamilyIds.length) {
       await Promise.all([
