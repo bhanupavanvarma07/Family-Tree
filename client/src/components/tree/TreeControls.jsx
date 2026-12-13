@@ -85,6 +85,7 @@ export default function TreeControls({
   pendingSuggestionsCount = 0,
   canInstallApp = false,
   onInstallApp,
+  onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
   const [showLegend, setShowLegend] = useState(false);
@@ -344,12 +345,16 @@ export default function TreeControls({
     archivedCount,
   ]);
 
-  const handleCopyFamilyCode = () => {
+  const handleCopyFamilyCode = async () => {
     if (!currentFamily?.familyCode) return;
-    navigator.clipboard.writeText(currentFamily.familyCode);
-    alert(
-      `Family ID "${currentFamily.familyCode}" copied to clipboard! Share it with your relatives to let them join.`
-    );
+    try {
+      await navigator.clipboard.writeText(currentFamily.familyCode);
+      onNotify?.(
+        `Family ID "${currentFamily.familyCode}" copied! Share it with your relatives to join.`
+      );
+    } catch {
+      onNotify?.(`Family ID: ${currentFamily.familyCode}`);
+    }
   };
 
   const hasMobileBadge =

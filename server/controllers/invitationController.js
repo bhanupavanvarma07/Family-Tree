@@ -144,20 +144,25 @@ export async function acceptInvitation(req, res, next) {
     const rawToken = req.params.token;
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    const invitation = await Invitation.findOne({
-      tokenHash,
-      status: 'pending',
-      expiresAt: { $gt: new Date() },
-    });
+    // Atomically mark pending non-expired invitation as accepted (prevents double-accept race)
+    const invitation = await Invitation.findOneAndUpdate(
+      {
+        tokenHash,
+        status: 'pending',
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { status: 'accepted' } },
+      { new: false }
+    );
 
     if (!invitation) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid or expired invitation.',
+        message: 'Invalid, expired, or already accepted invitation.',
       });
     }
 
-    // Check if membership already exists
+    // Check if membership already exists (preserve or create)
     let membership = await FamilyMembership.findOne({
       familyId: invitation.familyId,
       userId: req.user._id,
@@ -170,18 +175,25 @@ export async function acceptInvitation(req, res, next) {
         role: invitation.role,
         status: 'active',
       });
+    } else if (membership.status !== 'active') {
+      membership.status = 'active';
+      membership.role = invitation.role;
+      await membership.save();
     }
 
-    // Link claimed profile if one was specified in the invitation
+    // Link claimed profile only if unclaimed and user does not already own another profile in this family
     if (invitation.claimedMemberId) {
-      await FamilyMember.findByIdAndUpdate(invitation.claimedMemberId, {
+      const alreadyClaimedInFamily = await FamilyMember.exists({
+        familyId: invitation.familyId,
         userId: req.user._id,
       });
+      if (!alreadyClaimedInFamily) {
+        await FamilyMember.findOneAndUpdate(
+          { _id: invitation.claimedMemberId, familyId: invitation.familyId, userId: null },
+          { $set: { userId: req.user._id } }
+        );
+      }
     }
-
-    // Mark invitation as accepted
-    invitation.status = 'accepted';
-    await invitation.save();
 
     try {
       await ActivityLog.create({

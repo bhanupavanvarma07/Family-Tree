@@ -2,22 +2,21 @@ import Relationship from '../models/Relationship.js';
 import FamilyUnion from '../models/FamilyUnion.js';
 
 /**
- * Validates whether adding a parent-child relationship creates a circular ancestry loop.
- * A person cannot be an ancestor of their own parent.
- *
- * @param {Object} params
- * @param {string} params.familyId - Family ID
- * @param {string} params.proposedParentId - The parent member ID
- * @param {string} params.proposedChildId - The child member ID
- * @returns {Promise<{ isValid: boolean, error?: string }>}
+ * Pure graph cycle detector: checks if adding proposedParentId -> proposedChildId
+ * creates an ancestry loop inside the given unions + relationships lists.
  */
-export async function validateAncestryCycle({
-  familyId,
+export function hasAncestryCycleInGraph({
+  relationships = [],
+  unions = [],
   proposedParentId,
   proposedChildId,
 }) {
-  const parentIdStr = proposedParentId.toString();
-  const childIdStr = proposedChildId.toString();
+  const parentIdStr = proposedParentId?.toString();
+  const childIdStr = proposedChildId?.toString();
+
+  if (!parentIdStr || !childIdStr) {
+    return { isValid: false, error: 'Parent and child member IDs are required.' };
+  }
 
   // 1. Trivial check: self-parenting
   if (parentIdStr === childIdStr) {
@@ -27,22 +26,18 @@ export async function validateAncestryCycle({
     };
   }
 
-  // 2. Fetch all existing active relationships and unions for this family
-  const [relationships, unions] = await Promise.all([
-    Relationship.find({ familyId }).lean(),
-    FamilyUnion.find({ familyId }).lean(),
-  ]);
-
-  // Build lookup map: childId -> Array of parent MemberIds
+  // Build lookup map: childId -> Set of parent MemberIds
   const parentMap = new Map();
-
-  // Map unions for quick lookup: unionId -> [partner1Id, partner2Id]
   const unionMap = new Map();
   unions.forEach(u => {
-    unionMap.set(u._id.toString(), [u.partner1Id.toString(), u.partner2Id.toString()]);
+    const id = (u._id || u.id)?.toString();
+    if (id && u.partner1Id && u.partner2Id) {
+      unionMap.set(id, [u.partner1Id.toString(), u.partner2Id.toString()]);
+    }
   });
 
   relationships.forEach(r => {
+    if (!r.childId) return;
     const cId = r.childId.toString();
     if (!parentMap.has(cId)) {
       parentMap.set(cId, new Set());
@@ -57,16 +52,17 @@ export async function validateAncestryCycle({
     }
   });
 
-  // 3. DFS Upward from proposedParentId: check if proposedChildId is already an ancestor of proposedParentId
+  // 2. BFS upward from proposedParentId using index pointer: check if proposedChildId is already an ancestor
   const visited = new Set();
   const queue = [parentIdStr];
+  let head = 0;
 
-  while (queue.length > 0) {
-    const current = queue.shift();
+  while (head < queue.length) {
+    const current = queue[head++];
     if (current === childIdStr) {
       return {
         isValid: false,
-        error: `Circular ancestry detected: Member is already an ancestor of the proposed parent.`,
+        error: 'Circular ancestry detected: Member is already an ancestor of the proposed parent.',
       };
     }
 
@@ -84,4 +80,26 @@ export async function validateAncestryCycle({
   }
 
   return { isValid: true };
+}
+
+/**
+ * Validates whether adding a parent-child relationship creates a circular ancestry loop.
+ * A person cannot be an ancestor of their own parent.
+ */
+export async function validateAncestryCycle({
+  familyId,
+  proposedParentId,
+  proposedChildId,
+}) {
+  const [relationships, unions] = await Promise.all([
+    Relationship.find({ familyId }).lean(),
+    FamilyUnion.find({ familyId }).lean(),
+  ]);
+
+  return hasAncestryCycleInGraph({
+    relationships,
+    unions,
+    proposedParentId,
+    proposedChildId,
+  });
 }

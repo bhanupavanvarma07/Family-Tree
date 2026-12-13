@@ -1,32 +1,117 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:5001/api');
+const API_BASE_URL =
+  import.meta.env?.VITE_API_URL || (import.meta.env?.PROD ? '/api' : 'http://localhost:5001/api');
 
+// Keep short-lived access token strictly in memory (never localStorage/sessionStorage)
 let accessToken = null;
+let refreshInFlight = null;
+let sessionExpiredHandler = null;
+
+export class ApiError extends Error {
+  constructor(message, status = 500, data = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+  }
+}
 
 export function setAccessToken(token) {
-  accessToken = token;
-  if (token) {
-    try {
-      localStorage.setItem('token', token);
-    } catch (e) {}
-  } else {
-    try {
-      localStorage.removeItem('token');
-    } catch (e) {}
-  }
+  accessToken = token || null;
 }
 
 export function getAccessToken() {
-  if (!accessToken) {
-    try {
-      accessToken = localStorage.getItem('token');
-    } catch (e) {}
-  }
   return accessToken;
 }
 
-async function apiRequest(endpoint, options = {}) {
+export function onSessionExpired(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
+
+/**
+ * Safely parse JSON or plain text/HTML error responses (e.g. cold starts / 502 / 504 proxies)
+ */
+async function parseSafeResponse(response) {
+  const rawText = await response.text();
+  if (!rawText) return {};
+
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      return JSON.parse(rawText);
+    } catch {
+      return { message: 'Received malformed JSON response from server.' };
+    }
+  }
+
+  // Fallback attempt in case content-type header was omitted
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const isHtml = /^\s*</.test(rawText);
+    return {
+      message: isHtml
+        ? `Server returned HTTP ${response.status}. Please wait a moment and try again.`
+        : rawText.slice(0, 200),
+    };
+  }
+}
+
+/**
+ * Single-flight refresh token exchange.
+ * Simultaneous 401 failures await the exact same POST /auth/refresh request,
+ * preventing refresh-token rotation collisions.
+ */
+export async function refreshAccessToken() {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'include',
+      });
+
+      const data = await parseSafeResponse(res);
+      if (!res.ok || !data?.accessToken) {
+        setAccessToken(null);
+        return null;
+      }
+
+      setAccessToken(data.accessToken);
+      return data;
+    } catch {
+      setAccessToken(null);
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+function shouldSkipAutoRefresh(endpoint) {
+  return (
+    endpoint.includes('/auth/login') ||
+    endpoint.includes('/auth/register') ||
+    endpoint.includes('/auth/google') ||
+    endpoint.includes('/auth/refresh') ||
+    endpoint.includes('/auth/logout') ||
+    endpoint.includes('/auth/forgot-password') ||
+    endpoint.includes('/auth/reset-password')
+  );
+}
+
+async function apiRequest(endpoint, options = {}, hasRetried = false) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(!isFormData && { 'Content-Type': 'application/json' }),
     ...(options.headers || {}),
   };
 
@@ -34,39 +119,45 @@ async function apiRequest(endpoint, options = {}) {
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-    credentials: 'include', // Include HTTP-only refresh cookies
-  });
-
-  // Attempt auto token-refresh on 401
-  if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
-    try {
-      const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (refreshRes.ok) {
-        const refreshData = await refreshRes.json();
-        setAccessToken(refreshData.accessToken);
-        headers['Authorization'] = `Bearer ${refreshData.accessToken}`;
-        // Retry initial request
-        const retryRes = await fetch(`${API_BASE_URL}${endpoint}`, {
-          ...options,
-          headers,
-          credentials: 'include',
-        });
-        return retryRes.json();
-      }
-    } catch (e) {
-      // Refresh failed, proceed to handle error
-    }
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+      credentials: 'include', // Include HTTP-only refresh cookies
+    });
+  } catch {
+    throw new ApiError('Unable to reach server. Please check your internet connection.', 0);
   }
 
-  const data = await response.json();
+  // Single-flight auto token-refresh on 401 (at most 1 retry)
+  if (response.status === 401 && !hasRetried && !shouldSkipAutoRefresh(endpoint)) {
+    const refreshResult = await refreshAccessToken();
+    if (refreshResult?.accessToken) {
+      return apiRequest(
+        endpoint,
+        {
+          ...options,
+          headers: {
+            ...(options.headers || {}),
+            Authorization: `Bearer ${refreshResult.accessToken}`,
+          },
+        },
+        true
+      );
+    }
+
+    // Refresh failed permanently — notify AuthContext to clear user state cleanly
+    setAccessToken(null);
+    if (sessionExpiredHandler) {
+      sessionExpiredHandler();
+    }
+    throw new ApiError('Your session has expired. Please sign in again.', 401);
+  }
+
+  const data = await parseSafeResponse(response);
   if (!response.ok) {
-    throw new Error(data.message || 'API Request failed');
+    throw new ApiError(data?.message || `API request failed (${response.status})`, response.status, data);
   }
   return data;
 }
@@ -79,6 +170,7 @@ export const authAPI = {
   login: (body) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   googleAuth: (credential) =>
     apiRequest('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
+  refreshSession: () => refreshAccessToken(),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
   getMe: () => apiRequest('/auth/me'),
   forgotPassword: (email) =>
@@ -98,22 +190,24 @@ export const familyAPI = {
   joinFamily: (familyCode) =>
     apiRequest('/families/join', { method: 'POST', body: JSON.stringify({ familyCode }) }),
   getMyFamilies: () => apiRequest('/families'),
-  getFamilyById: (id) => apiRequest(`/families/${id}`),
-  deleteFamily: (id) => apiRequest(`/families/${id}`, { method: 'DELETE' }),
+  getFamilyById: (id) => apiRequest(`/families/${encodeURIComponent(id)}`),
+  deleteFamily: (id) => apiRequest(`/families/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getCompleteTree: (id, includeArchived = false) =>
-    apiRequest(`/families/${id}/tree?includeArchived=${includeArchived}`),
+    apiRequest(`/families/${encodeURIComponent(id)}/tree?includeArchived=${includeArchived}`),
   updateLayout: (id, body) =>
-    apiRequest(`/families/${id}/layout`, { method: 'PUT', body: JSON.stringify(body) }),
+    apiRequest(`/families/${encodeURIComponent(id)}/layout`, { method: 'PUT', body: JSON.stringify(body) }),
   importTree: (id, body) =>
-    apiRequest(`/families/${id}/import`, { method: 'POST', body: JSON.stringify(body) }),
-  getMemberships: (id) => apiRequest(`/families/${id}/memberships`),
+    apiRequest(`/families/${encodeURIComponent(id)}/import`, { method: 'POST', body: JSON.stringify(body) }),
+  getMemberships: (id) => apiRequest(`/families/${encodeURIComponent(id)}/memberships`),
   updateMembershipRole: (id, membershipId, role) =>
-    apiRequest(`/families/${id}/memberships/${membershipId}`, {
+    apiRequest(`/families/${encodeURIComponent(id)}/memberships/${encodeURIComponent(membershipId)}`, {
       method: 'PUT',
       body: JSON.stringify({ role }),
     }),
   removeMembership: (id, membershipId) =>
-    apiRequest(`/families/${id}/memberships/${membershipId}`, { method: 'DELETE' }),
+    apiRequest(`/families/${encodeURIComponent(id)}/memberships/${encodeURIComponent(membershipId)}`, {
+      method: 'DELETE',
+    }),
 };
 
 // -------------------------------------------------------------
@@ -121,11 +215,11 @@ export const familyAPI = {
 // -------------------------------------------------------------
 export const memberAPI = {
   addMember: (body) => apiRequest('/members', { method: 'POST', body: JSON.stringify(body) }),
-  updateMember: (id, body) => apiRequest(`/members/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  softDelete: (id) => apiRequest(`/members/${id}/archive`, { method: 'POST' }),
-  restore: (id) => apiRequest(`/members/${id}/restore`, { method: 'POST' }),
-  permanentDelete: (id) => apiRequest(`/members/${id}`, { method: 'DELETE' }),
-  claimProfile: (id) => apiRequest(`/members/${id}/claim`, { method: 'POST' }),
+  updateMember: (id, body) => apiRequest(`/members/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  softDelete: (id) => apiRequest(`/members/${encodeURIComponent(id)}/archive`, { method: 'POST' }),
+  restore: (id) => apiRequest(`/members/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  permanentDelete: (id) => apiRequest(`/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  claimProfile: (id) => apiRequest(`/members/${encodeURIComponent(id)}/claim`, { method: 'POST' }),
 };
 
 // -------------------------------------------------------------
@@ -133,95 +227,59 @@ export const memberAPI = {
 // -------------------------------------------------------------
 export const unionAPI = {
   createUnion: (body) => apiRequest('/unions', { method: 'POST', body: JSON.stringify(body) }),
-  updateUnion: (id, body) => apiRequest(`/unions/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  updateUnion: (id, body) => apiRequest(`/unions/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteUnion: (id, keepParentId = null) => {
     const qs = keepParentId ? `?keepParentId=${encodeURIComponent(keepParentId)}` : '';
-    return apiRequest(`/unions/${id}${qs}`, { method: 'DELETE' });
+    return apiRequest(`/unions/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' });
   },
 };
 
 export const invitationAPI = {
   sendInvitation: (body) => apiRequest('/invitations', { method: 'POST', body: JSON.stringify(body) }),
-  getFamilyInvitations: (familyId) => apiRequest(`/invitations?familyId=${familyId}`),
-  verifyInvitation: (token) => apiRequest(`/invitations/verify/${token}`),
-  acceptInvitation: (token) => apiRequest(`/invitations/accept/${token}`, { method: 'POST' }),
-  revokeInvitation: (id) => apiRequest(`/invitations/${id}`, { method: 'DELETE' }),
+  getFamilyInvitations: (familyId) =>
+    apiRequest(`/invitations?familyId=${encodeURIComponent(familyId)}`),
+  verifyInvitation: (token) => apiRequest(`/invitations/verify/${encodeURIComponent(token)}`),
+  acceptInvitation: (token) =>
+    apiRequest(`/invitations/accept/${encodeURIComponent(token)}`, { method: 'POST' }),
+  revokeInvitation: (id) => apiRequest(`/invitations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 export const relationshipAPI = {
   addRelationship: (body) => apiRequest('/relationships', { method: 'POST', body: JSON.stringify(body) }),
-  deleteRelationship: (id) => apiRequest(`/relationships/${id}`, { method: 'DELETE' }),
+  deleteRelationship: (id) => apiRequest(`/relationships/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 // -------------------------------------------------------------
 // ACTIVITY LOGS API
 // -------------------------------------------------------------
 export const activityAPI = {
-  getActivityLogs: (familyId) => apiRequest(`/activities?familyId=${familyId}`),
+  getActivityLogs: (familyId, page = 1, limit = 50) =>
+    apiRequest(`/activities?familyId=${encodeURIComponent(familyId)}&page=${page}&limit=${limit}`),
 };
 
 // -------------------------------------------------------------
 // VIEWER EDIT SUGGESTIONS API
 // -------------------------------------------------------------
 export const suggestionAPI = {
-  getSuggestions: (familyId) => apiRequest(`/suggestions?familyId=${familyId}`),
+  getSuggestions: (familyId) => apiRequest(`/suggestions?familyId=${encodeURIComponent(familyId)}`),
   createSuggestion: (body) =>
     apiRequest('/suggestions', { method: 'POST', body: JSON.stringify(body) }),
   approveSuggestion: (id) =>
-    apiRequest(`/suggestions/${id}/approve`, { method: 'POST' }),
+    apiRequest(`/suggestions/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
   rejectSuggestion: (id) =>
-    apiRequest(`/suggestions/${id}/reject`, { method: 'POST' }),
+    apiRequest(`/suggestions/${encodeURIComponent(id)}/reject`, { method: 'POST' }),
 };
 
 // -------------------------------------------------------------
 // CLOUDINARY UPLOAD API
 // -------------------------------------------------------------
 export const uploadAPI = {
-  uploadImage: async (file) => {
+  uploadImage: (file) => {
     const formData = new FormData();
     formData.append('image', file);
-
-    let token = getAccessToken();
-    const headers = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    let response = await fetch(`${API_BASE_URL}/upload`, {
+    return apiRequest('/upload', {
       method: 'POST',
-      headers,
       body: formData,
-      credentials: 'include',
     });
-
-    // Auto token refresh on 401
-    if (response.status === 401) {
-      try {
-        const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (refreshRes.ok) {
-          const refreshData = await refreshRes.json();
-          setAccessToken(refreshData.accessToken);
-          headers['Authorization'] = `Bearer ${refreshData.accessToken}`;
-
-          response = await fetch(`${API_BASE_URL}/upload`, {
-            method: 'POST',
-            headers,
-            body: formData,
-            credentials: 'include',
-          });
-        }
-      } catch (e) {
-        // Refresh failed, proceed to handle error
-      }
-    }
-
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.message || 'Image upload failed');
-    }
-    return data;
   },
 };

@@ -6,8 +6,14 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { AnimatedThemeToggler } from '../components/ui/animated-theme-toggler.jsx';
 import GradientASCII from '../components/ui/GradientASCII.jsx';
+import { usePageSeo } from '../utils/usePageSeo.js';
 
 export default function SignupPage() {
+  usePageSeo({
+    title: 'Create Account — F@milyTree',
+    description: 'Create a free F@milyTree account to preserve your interactive family tree.',
+    robots: 'noindex, nofollow',
+  });
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

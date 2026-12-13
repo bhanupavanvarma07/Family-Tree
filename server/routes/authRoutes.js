@@ -11,7 +11,7 @@ import {
   verifyEmail,
 } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/auth.js';
-import { authLimiter, passwordResetLimiter } from '../middleware/rateLimiter.js';
+import { authLimiter, passwordResetLimiter, refreshLimiter } from '../middleware/rateLimiter.js';
 
 const router = Router();
 
@@ -30,7 +30,7 @@ router.post('/verify-email/:token', verifyEmail);
 router.get('/verify-email/:token', verifyEmail);
 
 // Session management
-router.post('/refresh', refreshToken);
+router.post('/refresh', refreshLimiter, refreshToken);
 router.post('/logout', logout);
 router.get('/me', requireAuth, getMe);
 

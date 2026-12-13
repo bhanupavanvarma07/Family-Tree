@@ -592,7 +592,21 @@ export async function getTreeLayout({
     });
   }
 
-  // 6. Format React Flow Nodes
+  // 6. Format React Flow Nodes (O(V + M + R) pre-indexed Maps for fast 500+ member trees)
+  const memberByIdMap = new Map(members.map(m => [m.id, m]));
+  const unionChildCountMap = new Map();
+  relationships.forEach(r => {
+    if (r.unionId) {
+      unionChildCountMap.set(r.unionId, (unionChildCountMap.get(r.unionId) || 0) + 1);
+    }
+  });
+  const singleParentChildCountMap = new Map();
+  activeRelationships.forEach(r => {
+    if (r.singleParentId) {
+      singleParentChildCountMap.set(r.singleParentId, (singleParentChildCountMap.get(r.singleParentId) || 0) + 1);
+    }
+  });
+
   const rfNodes = [];
 
   visualNodes.forEach(v => {
@@ -600,7 +614,7 @@ export async function getTreeLayout({
 
     if (v.type === 'coupleNode') {
       const { union, partner1, partner2 } = v.coupleData;
-      const childCount = relationships.filter(r => r.unionId === union.id).length;
+      const childCount = unionChildCountMap.get(union.id) || 0;
       const isCollapsed = collapsedUnionIds.has(union.id);
 
       rfNodes.push({
@@ -623,7 +637,7 @@ export async function getTreeLayout({
       });
     } else if (v.type === 'memberNode') {
       const m = v.memberData;
-      const childCount = activeRelationships.filter(r => r.singleParentId === m.id).length;
+      const childCount = singleParentChildCountMap.get(m.id) || 0;
       const isCollapsed = collapsedMemberIds.has(m.id);
 
       rfNodes.push({
@@ -644,9 +658,9 @@ export async function getTreeLayout({
       });
     } else if (v.type === 'unionNode') {
       const u = v.unionData;
-      const p1 = members.find(m => m.id === u.partner1Id);
-      const p2 = members.find(m => m.id === u.partner2Id);
-      const childCount = relationships.filter(r => r.unionId === u.id).length;
+      const p1 = memberByIdMap.get(u.partner1Id);
+      const p2 = memberByIdMap.get(u.partner2Id);
+      const childCount = unionChildCountMap.get(u.id) || 0;
       const isCollapsed = collapsedUnionIds.has(u.id);
 
       rfNodes.push({

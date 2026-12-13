@@ -7,8 +7,14 @@ import { useTheme } from '../context/ThemeContext.jsx';
 import { authAPI } from '../services/api.js';
 import { AnimatedThemeToggler } from '../components/ui/animated-theme-toggler.jsx';
 import GradientASCII from '../components/ui/GradientASCII.jsx';
+import { usePageSeo } from '../utils/usePageSeo.js';
 
 export default function LoginPage() {
+  usePageSeo({
+    title: 'Sign In — F@milyTree',
+    description: 'Sign in to access your collaborative F@milyTree ancestry canvas.',
+    robots: 'noindex, nofollow',
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

@@ -49,9 +49,14 @@ export default function CommandPalette({
       fullName.includes(q) ||
       m.occupation?.toLowerCase().includes(q) ||
       m.location?.toLowerCase().includes(q) ||
+      m.intiperu?.toLowerCase().includes(q) ||
+      m.nativeVillage?.toLowerCase().includes(q) ||
+      m.teluguName?.toLowerCase().includes(q) ||
+      m.gotra?.toLowerCase().includes(q) ||
       `gen ${m.generation}`.includes(q)
     );
   });
+  const visibleResults = filteredMembers.slice(0, 50);
 
   const handleSelect = (member) => {
     onSelectMember(member);
@@ -61,39 +66,50 @@ export default function CommandPalette({
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev + 1) % Math.max(1, filteredMembers.length));
+      setSelectedIndex(prev => (prev + 1) % Math.max(1, visibleResults.length));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 + filteredMembers.length) % Math.max(1, filteredMembers.length));
+      setSelectedIndex(prev => (prev - 1 + visibleResults.length) % Math.max(1, visibleResults.length));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filteredMembers[selectedIndex]) {
-        handleSelect(filteredMembers[selectedIndex]);
+      if (visibleResults[selectedIndex]) {
+        handleSelect(visibleResults[selectedIndex]);
       }
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col text-slate-900 dark:text-slate-100 transition-colors">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search family members"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col text-slate-900 dark:text-slate-100 transition-colors"
+      >
         {/* Search Input Bar */}
         <div className="flex items-center px-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
           <Search className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" />
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search relatives by name, generation, heritage, or occupation"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search relatives by name, generation, location, or occupation..."
+            placeholder="Search relatives by name, generation, village, or occupation..."
             className="w-full py-4 px-3 text-sm text-slate-900 dark:text-slate-100 bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
           />
           {query ? (
             <button
               onClick={() => setQuery('')}
+              aria-label="Clear search"
               className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
             >
               <X className="w-4 h-4" />
@@ -107,8 +123,8 @@ export default function CommandPalette({
 
         {/* Results List */}
         <div className="max-h-80 overflow-y-auto p-2 divide-y divide-slate-50 dark:divide-slate-800/50">
-          {filteredMembers.length > 0 ? (
-            filteredMembers.map((member, idx) => {
+          {visibleResults.length > 0 ? (
+            visibleResults.map((member, idx) => {
               const isSelected = idx === selectedIndex;
               const isClaimed = Boolean(member.userId);
               return (

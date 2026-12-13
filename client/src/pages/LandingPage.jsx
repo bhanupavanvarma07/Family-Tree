@@ -27,8 +27,15 @@ import JoinFamilyModal from '../components/tree/JoinFamilyModal.jsx';
 import AnimatedThemeToggler from '../components/ui/animated-theme-toggler.jsx';
 import DoodleCrewFooter from '../components/ui/doodle-crew-footer.tsx';
 import { WebShotButton } from '../components/ui/web-shot-button';
+import { usePageSeo } from '../utils/usePageSeo.js';
 
 export default function LandingPage() {
+  usePageSeo({
+    title: 'F@milyTree — Create, Explore & Preserve Your Family History',
+    description:
+      'Create and explore your family history with F@milyTree. Build interactive family trees, connect generations, discover English and Telugu relationships, and preserve your family story.',
+    robots: 'index, follow',
+  });
   const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
   const [introCompleted, setIntroCompleted] = useState(false);

@@ -14,13 +14,14 @@ import {
 } from '../controllers/familyController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireFamilyRole } from '../middleware/checkRole.js';
+import { joinFamilyLimiter } from '../middleware/rateLimiter.js';
 
 const router = Router();
 
 router.use(requireAuth);
 
 router.post('/', createFamily);
-router.post('/join', joinFamilyByCode);
+router.post('/join', joinFamilyLimiter, joinFamilyByCode);
 router.get('/', getMyFamilies);
 router.get('/:id', requireFamilyRole(['owner', 'editor', 'viewer']), getFamilyById);
 router.delete('/:id', requireFamilyRole(['owner']), deleteFamily);

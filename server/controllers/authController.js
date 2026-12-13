@@ -3,22 +3,24 @@ import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User.js';
 import logger from '../utils/logger.js';
+import { getAccessSecret, getRefreshSecret, hashToken } from '../config/authConfig.js';
 
-const ACCESS_SECRET = process.env.JWT_SECRET || 'super_secret_familytree_access_key_2026';
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'super_secret_familytree_refresh_key_2026';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
-if (process.env.NODE_ENV === 'production') {
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('super_secret_familytree')) {
-    logger.warn('SECURITY RISK: Default or weak JWT_SECRET in production environment! Please set a strong random secret.');
-  }
+function generateTokens(userId) {
+  const accessToken = jwt.sign({ id: userId }, getAccessSecret(), { expiresIn: '15m' });
+  const refreshToken = jwt.sign({ id: userId }, getRefreshSecret(), { expiresIn: '7d' });
+  return { accessToken, refreshToken };
 }
 
-function generateTokens(userId) {
-  const accessToken = jwt.sign({ id: userId }, ACCESS_SECRET, { expiresIn: '15m' });
-  const refreshToken = jwt.sign({ id: userId }, REFRESH_SECRET, { expiresIn: '7d' });
-  return { accessToken, refreshToken };
+function hasValidCsrfGuard(req) {
+  // Custom header triggers CORS preflight, blocking cross-site CSRF form/fetch submits
+  const xRequestedWith = req.get('x-requested-with');
+  if (xRequestedWith && xRequestedWith.toLowerCase() === 'xmlhttprequest') {
+    return true;
+  }
+  return process.env.NODE_ENV === 'test';
 }
 
 function getRefreshTokenCookieOptions() {
@@ -76,7 +78,7 @@ export async function register(req, res, next) {
     });
 
     const { accessToken, refreshToken } = generateTokens(user._id);
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashToken(refreshToken);
     await user.save();
 
     setRefreshTokenCookie(res, refreshToken);
@@ -127,7 +129,7 @@ export async function login(req, res, next) {
     }
 
     const { accessToken, refreshToken } = generateTokens(user._id);
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashToken(refreshToken);
     await user.save();
 
     setRefreshTokenCookie(res, refreshToken);
@@ -148,21 +150,29 @@ export async function login(req, res, next) {
 // POST /api/auth/refresh
 export async function refreshToken(req, res, next) {
   try {
+    if (!hasValidCsrfGuard(req)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Missing CSRF request header.' });
+    }
+
     const token = req.cookies?.refreshToken;
     if (!token) {
       return res.status(401).json({ success: false, message: 'No refresh token provided.' });
     }
 
-    const decoded = jwt.verify(token, REFRESH_SECRET);
+    const decoded = jwt.verify(token, getRefreshSecret());
     const user = await User.findById(decoded.id).select('+refreshToken');
 
-    if (!user || user.refreshToken !== token) {
+    if (!user || !user.refreshToken || user.refreshToken !== hashToken(token)) {
+      if (user?.refreshToken) {
+        user.refreshToken = null;
+        await user.save();
+      }
       return res.status(401).json({ success: false, message: 'Invalid or revoked refresh token.' });
     }
 
-    // Refresh Token Rotation: issue new access token AND new refresh token
+    // Refresh Token Rotation: issue new access token AND new hashed refresh token
     const { accessToken, refreshToken: newRefreshToken } = generateTokens(user._id);
-    user.refreshToken = newRefreshToken;
+    user.refreshToken = hashToken(newRefreshToken);
     await user.save();
 
     setRefreshTokenCookie(res, newRefreshToken);
@@ -170,6 +180,7 @@ export async function refreshToken(req, res, next) {
     res.json({
       success: true,
       accessToken,
+      user: user.toSafeObject(),
     });
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Refresh token expired or invalid.' });
@@ -179,6 +190,10 @@ export async function refreshToken(req, res, next) {
 // POST /api/auth/logout
 export async function logout(req, res, next) {
   try {
+    if (!hasValidCsrfGuard(req)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Missing CSRF request header.' });
+    }
+
     const token = req.cookies?.refreshToken;
     if (token) {
       try {
@@ -284,7 +299,7 @@ export async function resetPassword(req, res, next) {
 
     // Generate fresh session tokens
     const { accessToken, refreshToken } = generateTokens(user._id);
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashToken(refreshToken);
     await user.save();
 
     setRefreshTokenCookie(res, refreshToken);
@@ -355,6 +370,13 @@ export async function googleAuth(req, res, next) {
       return res.status(400).json({ success: false, message: 'Google credential token is required.' });
     }
 
+    if (process.env.NODE_ENV === 'production' && !GOOGLE_CLIENT_ID) {
+      return res.status(503).json({
+        success: false,
+        message: 'Google Sign-In is not configured on the server.',
+      });
+    }
+
     let payload;
     try {
       const ticket = await googleClient.verifyIdToken({
@@ -370,9 +392,9 @@ export async function googleAuth(req, res, next) {
       });
     }
 
-    const { email, name, picture, sub: googleId } = payload;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Google account did not return a valid email address.' });
+    const { email, email_verified: emailVerified, name, picture, sub: googleId } = payload;
+    if (!email || emailVerified === false) {
+      return res.status(400).json({ success: false, message: 'Google account must have a verified email address.' });
     }
 
     const cleanEmail = email.toLowerCase();
@@ -403,7 +425,7 @@ export async function googleAuth(req, res, next) {
     }
 
     const { accessToken, refreshToken } = generateTokens(user._id);
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashToken(refreshToken);
     await user.save();
 
     setRefreshTokenCookie(res, refreshToken);

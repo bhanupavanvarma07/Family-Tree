@@ -133,9 +133,9 @@ export default function ProfileDrawer({
 
   const isMale = member.gender === 'male';
   const isDeceased = !member.isAlive;
-  const isClaimedByMe = member.userId === currentUserId;
+  const isClaimedByMe = Boolean(currentUserId && member.userId && member.userId.toString() === currentUserId.toString());
   const isClaimed = Boolean(member.userId);
-  const isPrivacyActive = privacyMode === 'viewer' && member.isAlive;
+  const isPrivacyActive = privacyMode === 'viewer' && member.isAlive && !isClaimedByMe;
 
   // Find parents
   const parentLinks = relationships.filter(r => r.childId === member.id);

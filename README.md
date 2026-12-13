@@ -1,124 +1,170 @@
 # F@milyTree 🌳
 
-> An interactive, collaborative family tree management platform with hierarchical ELK.js layout, multi-generation visualization, and relationship management.
+> An interactive, collaborative online family tree maker and genealogy workspace with attached Couple Cards, bilingual English + Telugu relationship discovery, milestone reminders, and installable PWA support.
 
 ---
 
-## 🌟 Complete Five-Phase Implementation
+## Architecture Overview
 
-### Phase 1: Core Tree Visualization & Benchmark Dataset
-- **Hierarchical Pedigree Layout (ELK.js):** Compound layered graph layout that eliminates node crossovers and tangles.
-- **Family Union Pattern:** Spouses connect to an interactive **Family Union Node** (ring/diamond badge). Children branch directly from the union.
-- **Complex Relationships Tested:**
-  - Remarriage & multiple partners (Suresh + Sunita [divorced] and Suresh + Anita [active]).
-  - Single parent families (Kavita $\rightarrow$ Rahul).
-  - Adoptive relationships with dashed relationship edges (Vikram & Meera $\rightarrow$ Arjun).
-  - Partial & approximate historical dates (*"c. 1925 – 1998"*).
-- **Dual Layout Modes:** Instant switching between **Vertical (Top-to-Bottom)** and **Horizontal (Left-to-Right)** charts.
-
-### Phase 2: User Experience, Branch Management & Data Protection
-- **Subtle Generation Background Bands:** Alternating zebra stripes on the canvas labeling *Generation I (Founders)* through *Generation IV*.
-- **Branch Collapsing & Expanding:** Interactive `(+) / (-)` pills on unions and parents to fold large family branches; layout dynamically recalculates.
-- **On-Card Quick-Add Buttons:** Hovering over any card reveals direct `+ Parent`, `+ Partner`, and `+ Child` actions.
-- **Edit Member Profile Modal:** Edit names, avatar presets, living status, birth/death dates, occupation, and biography.
-- **Soft Deletion & Archive Trash:** Safe soft delete to protect historical family data, with a dedicated Archive Drawer for instant restores.
-- **Living Member Privacy Mode:** Toggle between Editor (full details) and Viewer (protects living individuals' PII).
-- **Dynasty Analytics & Statistics:** Detailed family demographic breakdown (living vs. deceased, gender ratio, generation distribution, oldest ancestor).
-- **`Cmd + K` Spotlight Search:** Real-time search by name, generation, or occupation with smooth animated camera centering.
-- **Profile Claiming ("This is Me"):** Verified account badge linked to logged-in user profile (Kian Varma).
-
-### Phase 3: Backend, Database & Data Integrity
-- **MongoDB Atlas Schemas:** 8 Mongoose models (`User`, `Family`, `FamilyMember`, `FamilyUnion`, `Relationship`, `FamilyMembership`, `Invitation`, `ActivityLog`).
-- **Graph Data Integrity & Cycle Detection:** DFS reachability algorithm in `cycleValidator.js` preventing circular ancestry loops before inserting parent-child edges (verified with unit tests).
-- **Authentication & Security:** Short-lived JWT access tokens + HTTP-only, secure, SameSite refresh-token cookies with rotation.
-- **Granular Authorization Middleware:** Role-based access control (`owner`, `editor`, `viewer`) per family tree.
-- **REST APIs:** Full endpoints for complete tree generation (`/api/families/:id/tree`), member CRUD, unions, relationships, and activity history.
-- **Benchmark Seed Script:** `server/utils/seedData.js` seeding the 4-generation dynasty with credentials `bhanu@example.com` / `password123`.
-
-### Phase 4: Collaboration, Invitations & Access Control
-- **Cryptographic Invitations ([InviteModal.jsx](file:///Users/bhanu/CODING/Project/TEST/Family%20Tree/client/src/components/collaboration/InviteModal.jsx)):** Send email invitations with role selection (`Editor` vs `Viewer`), optional pre-linked card claiming, one-click shareable link copy, and revocation management.
-- **Team & Collaborators Management ([CollaboratorsModal.jsx](file:///Users/bhanu/CODING/Project/TEST/Family%20Tree/client/src/components/collaboration/CollaboratorsModal.jsx)):** View active tree members, assign/promote roles (`Owner`, `Editor`, `Viewer`), and remove collaborators.
-- **Real-Time Activity Audit Trail ([ActivityDrawer.jsx](file:///Users/bhanu/CODING/Project/TEST/Family%20Tree/client/src/components/collaboration/ActivityDrawer.jsx)):** Sliding chronological timeline logging actions (member creation, bio updates, archiving, restores, relationship creations, profile claims, invites) with actor avatars and relative timestamps.
-
-### Phase 5: Production Readiness, Export & Deployment
-- **High-Resolution Canvas Export ([ExportModal.jsx](file:///Users/bhanu/CODING/Project/TEST/Family%20Tree/client/src/components/tree/ExportModal.jsx)):** Export the entire family tree canvas as **Print-Quality 300 DPI PNG (3x scale)**, **Standard Web PNG (2x scale)**, or **SVG Vector Graphic**.
-- **Cloudinary Image Uploads:** Multi-part profile image upload pipeline with face-centered square cropping transformations.
-- **Deployment Configurations:**
-  - `client/vercel.json`: Single Page Application (SPA) rewrites and immutable asset caching for Vercel.
-  - `render.yaml`: Web service deployment blueprint with health checks and environment secrets for Render.
-
----
-
-## 📂 Project Structure
-
+```mermaid
+flowchart LR
+  User["Browser / Installed PWA (React + Vite)"] -->|"Bearer Access Token (In-Memory) + HTTPS"| Vercel["Frontend Host (Vercel)"]
+  User -->|"HTTPS + Credentials Cookie (Refresh) + X-Requested-With"| API["Express API Server (Render)"]
+  API -->|"Mongoose ODM"| DB[("MongoDB Atlas / Local")]
+  API -->|"Magic-Byte Validated Images"| Cloud["Cloudinary CDN"]
+  API -->|"ID Token Verification"| Google["Google Identity Services"]
 ```
-FAMILYTREE/
-├── client/                     # Interactive React + Vite Frontend
+
+---
+
+## Core Features
+
+### Interactive Family Tree Canvas
+- **Couple Cards & Centered Subtree Layout:** Attached couple nodes place children symmetrically beneath their parents, with horizontal (`LR`) and vertical (`TB`) layout switching and lazy-loaded ELK.js fallback for complex non-tree graphs.
+- **Branch Collapsing, Focus Mode & Filters:** Fold branches on any union/single parent, or focus a member to filter **Near**, **Ancestors**, **Descendants**, or **Bloodline**.
+- **Cloud-Synced Arranged Positions:** Drag cards to fine-tune placement, lock/fix layout across devices, or auto-align back cleanly.
+- **`Cmd + K` / `Ctrl + K` Spotlight Search:** Search across names, occupations, locations, generation numbers, native villages, and heritage fields.
+
+### Genealogy, Bilingual Kinship & Heritage
+- **"How Are We Related?" Relationship Finder:** Weighted shortest-path graph traversal computing both **English** and **Romanized Telugu** (*Amma, Nanna, Mama, Atta, Babai, Pinni, Peddanna, Bava, Maridi*, etc.) relationships, including cousin degrees, removals, in-laws, and alternate blood connections.
+- **Cultural Heritage & Storytelling:** Optional fields for *Gotra*, *Intiperu*, *Native Village*, native-script name, multi-photo **Memory Albums** (with client-side square face cropping & lightbox), and chronological **Life Timelines**.
+- **Duplicate Prevention & Archive:** Smart fuzzy duplicate warnings during **Add / Link Existing** and soft-delete **Archive Trash** for safe restoration.
+
+### Collaboration, Dates & Export
+- **Role-Based Access Control (RBAC):** `owner`, `editor`, and `viewer` permissions enforced on every API route.
+  - Joining by shared Family ID defaults to least-privilege **Viewer** access (`owner` can promote collaborators anytime).
+  - **Suggest-an-Edit Queue:** View-only relatives can submit profile updates for owners/editors to approve or dismiss in one click.
+  - **Living Member Privacy:** Backend redacts sensitive PII (`birth year`, `location`, `occupation`, `bio`, `gallery`, `lifeEvents`, heritage fields) on living members for viewers (except a viewer's own claimed profile).
+- **Important Dates & Reminders:** Birthdays, wedding anniversaries, and remembrance days drawer with opt-in browser notifications, recurring `.ics` calendar exports, and 1-click WhatsApp wishes.
+- **Exports & Backups:** Full-tree PNG posters (`2x` / `3x`), SVG vectors, print-ready PDF views, and **JSON / GEDCOM 5.5.1** backup export & restore.
+- **Installable PWA:** Web app manifest + service worker with network-first HTML navigation to prevent stale JS chunk mismatches across deployments.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 18, Vite 6, React Router 7, Tailwind CSS 3, `@xyflow/react`, `elkjs` (lazy-loaded), `framer-motion`, `three`, `html-to-image`, `lucide-react`
+- **Backend:** Node.js, Express 4, Mongoose 8, `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `multer`, `cloudinary`, `google-auth-library`
+- **Testing:** Node built-in test runner (`node --test`) for unit, HTTP security, API concurrency, cycle validation, GEDCOM parsing, relationship resolution, and 250-node layout checks
+
+---
+
+## Project Structure
+
+```text
+Family-Tree/
+├── client/
+│   ├── public/                 # manifest.webmanifest, sw.js, icon.svg, robots.txt, sitemap.xml
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── tree/          # Canvas, TreeControls, GenerationBands, QuickAddModal, ArchiveDrawer, StatsModal, ExportModal
-│   │   │   ├── members/       # MemberCardNode, ProfileDrawer, EditMemberModal
-│   │   │   ├── unions/        # UnionNode, UnionDetailsModal
-│   │   │   └── collaboration/ # InviteModal, CollaboratorsModal, ActivityDrawer
-│   │   ├── data/
-│   │   │   └── mockFamilyData.js # 4-generation benchmark dataset
-│   │   ├── services/
-│   │   │   └── api.js         # API client with token refresh & cookie support
-│   │   ├── utils/
-│   │   │   ├── layoutEngine.js   # ELK.js layout engine with collapsing & soft-delete support
-│   │   │   ├── exportTree.js     # html-to-image PNG & SVG exporter
-│   │   │   └── utils.js          # Partial date formatter & lifespan helpers
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── index.css
-│   ├── package.json
-│   ├── tailwind.config.js
-│   ├── vite.config.js
-│   └── vercel.json            # Vercel deployment config
-├── server/                     # Node.js + Express + MongoDB Backend
-│   ├── config/
-│   │   ├── db.js              # Mongoose connection
-│   │   └── cloudinary.js      # Cloudinary upload configuration
-│   ├── controllers/
-│   │   ├── authController.js
-│   │   ├── familyController.js
-│   │   ├── memberController.js
-│   │   ├── unionController.js
-│   │   ├── relationshipController.js
-│   │   ├── activityController.js
-│   │   └── invitationController.js
-│   ├── middleware/
-│   │   ├── auth.js            # JWT verification
-│   │   ├── checkRole.js       # Family role enforcement (owner/editor/viewer)
-│   │   └── errorHandler.js
-│   ├── models/                # 8 Mongoose models
-│   ├── routes/                # Express API routes (auth, family, member, union, relationship, activity, invitation, upload)
-│   ├── utils/
-│   │   └── seedData.js        # Benchmark database seeder
-│   ├── validators/
-│   │   ├── cycleValidator.js  # DFS circular ancestry prevention
-│   │   └── cycleValidator.test.js
-│   ├── server.js              # Express app entrypoint (with auto-fallback)
+│   │   ├── components/         # tree/, members/, unions/, collaboration/, landing/, ui/, auth/
+│   │   ├── context/            # AuthContext (in-memory access token), ThemeContext
+│   │   ├── pages/              # LandingPage, LoginPage, SignupPage, ResetPasswordPage, AcceptInvitePage
+│   │   ├── services/           # api.js (single-flight 401 refresh + safe non-JSON error handling)
+│   │   └── utils/              # layoutEngine.js, relationshipFinder.js, exportTree.js, gedcom.js, notifications.js, imageUtils.js
+│   ├── tests/                  # Automated frontend logic, API client, and layout tests
+│   ├── .env.example
+│   ├── vercel.json
 │   └── package.json
-├── render.yaml                 # Render backend deployment config
-├── .gitignore
+├── server/
+│   ├── config/                 # authConfig.js (fail-fast production secrets), db.js, cloudinary.js
+│   ├── controllers/            # Auth, Families, Members, Unions, Relationships, Invitations, Activities, Suggestions
+│   ├── middleware/             # auth.js, checkRole.js, errorHandler.js, rateLimiter.js
+│   ├── models/                 # 9 Mongoose models
+│   ├── routes/                 # Express routers (including magic-byte checked uploadRoutes)
+│   ├── tests/                  # Automated backend security, cycle validator & isolated DB E2E tests
+│   ├── utils/                  # sanitizer.js, logger.js, seedData.js
+│   ├── validators/             # cycleValidator.js (DFS/BFS ancestry loop prevention)
+│   ├── .env.example
+│   └── server.js
+├── render.yaml
 └── README.md
 ```
 
 ---
 
-## 🚀 Running Locally
+## Security & Privacy Highlights
 
-### 1. Start the API Server
+- **In-Memory Access Tokens + Rotating HTTP-Only Cookies:** Frontend stores the short-lived (`15m`) JWT access token strictly in JavaScript memory (`never localStorage`), restoring sessions silently on reload via `POST /api/auth/refresh` backed by a SHA-256 hashed `httpOnly`, `secure`, `SameSite` refresh cookie with rotation and reuse invalidation.
+- **Single-Flight Concurrency Control:** Simultaneous `401` responses share one `/api/auth/refresh` flight and retry once cleanly without refresh loops.
+- **CSRF & CORS Defense:** Cookie-backed `/refresh` and `/logout` require `X-Requested-With: XMLHttpRequest` (enforcing CORS preflight against exact `CLIENT_URL` origins). Production fails fast if `JWT_SECRET`, `JWT_REFRESH_SECRET`, or `MONGO_URI` is missing or insecure.
+- **Input, Injection & Upload Defense:** Helmet headers, payload size limits (`1mb`), Mongo operator sanitization (`express-mongo-sanitize`), script/event-handler sanitization, image magic-byte buffer verification (`JPEG`/`PNG`/`WEBP`/`GIF`), and tiered endpoint rate limits.
+
+---
+
+## Local Development
+
+### Prerequisites
+- Node.js 18+ (20+ recommended)
+- MongoDB running locally or a separate development MongoDB URI
+
+### 1. Configure Environment Variables
 ```bash
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+```
+Update `server/.env` with your local `MONGO_URI` and random development secrets, and ensure `CLIENT_URL=http://localhost:3000`.
+
+### 2. Start Backend & Frontend
+```bash
+# Terminal 1 — Backend API (http://localhost:5001)
 cd server
+npm install
 npm run dev
-```
-The API server runs on `http://localhost:5001` (with automatic port escalation if occupied).
 
-### 2. Start the Frontend Client
-```bash
+# Terminal 2 — Frontend Client (http://localhost:3000)
 cd client
+npm install
 npm run dev
 ```
-The React frontend runs on `http://localhost:3000`.
+
+---
+
+## Running Tests & Production Builds
+
+> **Important:** Automated database tests run only when `TEST_MONGO_URI` is explicitly set to a dedicated local/test database (`mongodb+srv://` production URIs are automatically skipped/refused).
+
+```bash
+# Backend unit & HTTP security tests
+cd server
+npm test
+
+# Optional: run isolated DB integration test suite against a local test DB
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/familytree_test npm test
+
+# Frontend API, GEDCOM, kinship & 250-member layout tests
+cd client
+npm test
+
+# Frontend production build check
+npm run build
+```
+
+---
+
+## Deployment Guide (Render + Vercel)
+
+### Backend on Render (`render.yaml`)
+- **Root Directory:** `server`
+- **Build Command:** `npm install`
+- **Start Command:** `node server.js`
+- **Health Check Path:** `/api/health`
+- **Required Environment Variables:**
+  - `NODE_ENV=production`
+  - `MONGO_URI` (MongoDB Atlas URI)
+  - `CLIENT_URL` (Exact deployed frontend origin, e.g. `https://your-app.vercel.app`)
+  - `JWT_SECRET` (Strong 32+ char random secret)
+  - `JWT_REFRESH_SECRET` (Second strong 32+ char random secret)
+  - `COOKIE_SAMESITE=none` (Required when frontend and backend live on different domains so credentialed cross-origin cookies work over HTTPS)
+  - Optional: `GOOGLE_CLIENT_ID`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+
+### Frontend on Vercel (`client/vercel.json`)
+- **Root Directory:** `client`
+- **Framework Preset:** Vite (`npm run build` -> `dist`)
+- **Required Environment Variables:**
+  - `VITE_API_URL` (`https://your-render-service.onrender.com/api`)
+  - Optional: `VITE_GOOGLE_CLIENT_ID`
+
+### Google Search Console Checklist
+1. Once your production domain is finalized, update `<link rel="canonical" href="https://your-domain.com/" />` and Open Graph URLs in `client/index.html`, plus `client/public/robots.txt` and `client/public/sitemap.xml` with your live `https://` domain.
+2. Verify ownership in [Google Search Console](https://search.google.com/search-console) via DNS TXT record or HTML tag.
+3. Submit `https://your-domain.com/sitemap.xml` and confirm `/tree`, `/login`, `/signup`, and `/invite/*` remain excluded via `robots.txt` and `noindex`.

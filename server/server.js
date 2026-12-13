@@ -11,11 +11,13 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 dotenv.config();
 
 import express from 'express';
+import mongoose from 'mongoose';
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { connectDB } from './config/db.js';
+import { validateRuntimeConfig } from './config/authConfig.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { generalApiLimiter } from './middleware/rateLimiter.js';
 import { sanitizeInputs } from './utils/sanitizer.js';
@@ -41,10 +43,12 @@ const allowedOrigins = rawClientUrl
   .map((url) => url.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
-// Always permit local development origins
-['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:5173', 'http://127.0.0.1:5173'].forEach((url) => {
-  if (!allowedOrigins.includes(url)) allowedOrigins.push(url);
-});
+// Always permit local development origins in non-production only
+if (process.env.NODE_ENV !== 'production') {
+  ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:5173', 'http://127.0.0.1:5173'].forEach((url) => {
+    if (!allowedOrigins.includes(url)) allowedOrigins.push(url);
+  });
+}
 
 // Trust proxy for secure cookies and rate-limiting when behind reverse proxies (Render, AWS, Nginx)
 app.set('trust proxy', 1);
@@ -113,11 +117,13 @@ app.use(cookieParser());
 // 7. Apply General Rate Limiter to all API routes
 app.use('/api/', generalApiLimiter);
 
-// Health Check Endpoint
+// Health Check Endpoint with live MongoDB readiness
 app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'ok',
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady || process.env.NODE_ENV === 'test' ? 200 : 503).json({
+    status: dbReady ? 'ok' : 'degraded',
     service: 'F@milyTree API',
+    database: dbReady ? 'connected' : 'disconnected',
     port: PORT,
     timestamp: new Date().toISOString(),
   });
@@ -168,10 +174,15 @@ function startServer(portToTry) {
       process.exit(1);
     }
   });
+
+  return server;
 }
+
+let activeServer = null;
 
 async function startApp() {
   try {
+    validateRuntimeConfig();
     // Connect to MongoDB first
     await connectDB();
 
@@ -204,11 +215,30 @@ async function startApp() {
     }
 
     // Start API only after database connection
-    startServer(PORT);
+    activeServer = startServer(PORT);
   } catch (error) {
     console.error('F@milyTree startup failed:', error.message);
     process.exit(1);
   }
 }
 
-startApp();
+async function shutdown(signal) {
+  console.log(`Received ${signal}. Closing server gracefully...`);
+  if (activeServer) {
+    await new Promise((resolve) => activeServer.close(resolve));
+  }
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.connection.close();
+  }
+  process.exit(0);
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+if (process.env.NODE_ENV !== 'test') {
+  startApp();
+}
+
+export { app, startApp };
+export default app;

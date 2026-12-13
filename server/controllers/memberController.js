@@ -278,24 +278,46 @@ export async function claimProfile(req, res, next) {
       });
     }
 
-    member.userId = req.user._id;
-    await member.save();
+    const existingClaim = await FamilyMember.findOne({
+      familyId: member.familyId,
+      userId: req.user._id,
+      isDeleted: false,
+    });
+    if (existingClaim) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already claimed a profile in this family tree.',
+      });
+    }
+
+    // Atomic conditional claim prevents concurrent race conditions
+    const claimed = await FamilyMember.findOneAndUpdate(
+      { _id: member._id, userId: null },
+      { $set: { userId: req.user._id } },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(409).json({
+        success: false,
+        message: 'This profile was just claimed by another user.',
+      });
+    }
 
     try {
       await ActivityLog.create({
-        familyId: member.familyId,
+        familyId: claimed.familyId,
         performedBy: req.user._id,
         action: 'PROFILE_CLAIMED',
         targetType: 'FamilyMember',
-        targetId: member._id.toString(),
-        summary: `${req.user.name} claimed profile of ${member.firstName} ${member.lastName}`,
+        targetId: claimed._id.toString(),
+        summary: `${req.user.name} claimed profile of ${claimed.firstName} ${claimed.lastName}`,
       });
     } catch (e) {}
 
     res.json({
       success: true,
       message: 'Profile claimed successfully.',
-      member,
+      member: claimed,
     });
   } catch (error) {
     next(error);

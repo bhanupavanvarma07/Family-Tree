@@ -73,3 +73,33 @@ export const invitationLimiter = rateLimit({
     message: 'Too many invitations generated. Please wait a few minutes before generating more.',
   },
 });
+
+/**
+ * Refresh Token Limiter
+ * Allows normal rotation while guarding against refresh endpoint abuse: 60 per 15 minutes.
+ */
+export const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many session refresh attempts. Please sign in again.',
+  },
+});
+
+/**
+ * Join-by-Code Limiter
+ * Guards against brute-forcing short readable Family Codes: 20 per 15 minutes.
+ */
+export const joinFamilyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many join attempts. Please double-check your Family ID and try again shortly.',
+  },
+});

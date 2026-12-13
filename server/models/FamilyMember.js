@@ -21,7 +21,7 @@ const familyMemberSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      index: { unique: true, sparse: true },
+      default: null,
     },
     firstName: {
       type: String,
@@ -137,5 +137,13 @@ const familyMemberSchema = new mongoose.Schema(
 
 // Compound index for querying members of a family
 familyMemberSchema.index({ familyId: 1, isDeleted: 1 });
+// Allow a user to claim one profile per family tree (and join multiple separate trees)
+familyMemberSchema.index(
+  { familyId: 1, userId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { userId: { $type: 'objectId' } },
+  }
+);
 
 export default mongoose.model('FamilyMember', familyMemberSchema);

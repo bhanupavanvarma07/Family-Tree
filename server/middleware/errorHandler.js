@@ -4,8 +4,14 @@ export function errorHandler(err, req, res, next) {
   // Log sanitized error details
   logger.error(err.message || 'Unhandled API Error', err);
 
-  let statusCode = err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
+  let statusCode = err.statusCode || (res.statusCode && res.statusCode !== 200 ? res.statusCode : 500);
   let message = err.message || 'Internal Server Error';
+
+  // Handle malformed JSON request bodies cleanly
+  if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err)) {
+    statusCode = 400;
+    message = 'Malformed JSON payload in request body.';
+  }
 
   // Handle Multer upload errors
   if (err.name === 'MulterError') {
@@ -17,6 +23,11 @@ export function errorHandler(err, req, res, next) {
     }
   }
 
+  // Handle CORS rejection cleanly as 403
+  if (typeof message === 'string' && message.startsWith('Blocked by CORS policy')) {
+    statusCode = 403;
+  }
+
   // Handle Mongoose CastError (invalid ObjectId)
   if (err.name === 'CastError') {
     statusCode = 400;
@@ -25,7 +36,7 @@ export function errorHandler(err, req, res, next) {
 
   // Handle Mongoose duplicate key error
   if (err.code === 11000) {
-    statusCode = 400;
+    statusCode = 409;
     const field = Object.keys(err.keyValue || {})[0] || 'field';
     message = `Duplicate value entered for ${field}. Please use another value.`;
   }
@@ -36,6 +47,11 @@ export function errorHandler(err, req, res, next) {
     message = Object.values(err.errors)
       .map(val => val.message)
       .join(', ');
+  }
+
+  // Never leak raw 500 internal database/system error strings in production
+  if (process.env.NODE_ENV === 'production' && statusCode >= 500) {
+    message = 'Internal Server Error. Please try again shortly.';
   }
 
   res.status(statusCode).json({

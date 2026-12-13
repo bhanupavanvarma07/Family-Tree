@@ -5,6 +5,8 @@ import FamilyMember from '../models/FamilyMember.js';
 import FamilyUnion from '../models/FamilyUnion.js';
 import Relationship from '../models/Relationship.js';
 import ActivityLog from '../models/ActivityLog.js';
+import Invitation from '../models/Invitation.js';
+import EditSuggestion from '../models/EditSuggestion.js';
 import { sanitizeString } from '../utils/sanitizer.js';
 
 // Helper to generate a unique readable family code (e.g. SURYA-4829 or FAM-9128)
@@ -121,10 +123,14 @@ export async function joinFamilyByCode(req, res, next) {
     const rawCode = familyCode.trim();
     const cleanCode = rawCode.toUpperCase();
 
-    const searchConditions = [
-      { familyCode: cleanCode },
-      { familyCode: new RegExp(`^${cleanCode}$`, 'i') },
-    ];
+    if (!/^[A-Z0-9_-]{3,24}$/.test(cleanCode) && !mongoose.Types.ObjectId.isValid(rawCode)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Family ID contains invalid characters. Use letters, numbers, hyphens, or underscores.',
+      });
+    }
+
+    const searchConditions = [{ familyCode: cleanCode }];
 
     if (mongoose.Types.ObjectId.isValid(rawCode)) {
       searchConditions.push({ _id: rawCode });
@@ -177,11 +183,11 @@ export async function joinFamilyByCode(req, res, next) {
       });
     }
 
-    // Create new membership with 'editor' role so relative can edit & add members
+    // Create new membership with least-privilege 'viewer' role by default (admins can promote to editor)
     membership = await FamilyMembership.create({
       familyId: family._id,
       userId: req.user._id,
-      role: 'editor',
+      role: 'viewer',
       status: 'active',
     });
 
@@ -201,9 +207,9 @@ export async function joinFamilyByCode(req, res, next) {
 
     res.status(200).json({
       success: true,
-      message: `🎉 Successfully joined "${family.familyName}"! You can now collaborate and add members.`,
+      message: `🎉 Successfully joined "${family.familyName}" with View access! A family admin can grant Editor access anytime.`,
       family,
-      role: 'editor',
+      role: 'viewer',
       alreadyMember: false,
     });
   } catch (error) {
@@ -290,13 +296,45 @@ export async function getCompleteTree(req, res, next) {
       await family.save();
     }
 
+    const effectiveRole = req.familyRole || (family.createdBy?.toString() === req.user._id.toString() ? 'owner' : 'viewer');
+
+    // Enforce backend Living Member PII protection for viewer role (except viewer's own claimed profile)
+    const requesterIdStr = req.user._id.toString();
+    const safeMembers = effectiveRole === 'viewer'
+      ? members.map(m => {
+          if (!m.isAlive || (m.userId && m.userId.toString() === requesterIdStr)) {
+            return m;
+          }
+          return {
+            ...m,
+            dateOfBirth: m.dateOfBirth
+              ? {
+                  year: null,
+                  month: m.dateOfBirth.month || null,
+                  day: m.dateOfBirth.day || null,
+                  isApproximated: true,
+                }
+              : null,
+            location: '',
+            occupation: '',
+            bio: '',
+            gotra: '',
+            intiperu: '',
+            nativeVillage: '',
+            teluguName: '',
+            gallery: [],
+            lifeEvents: [],
+          };
+        })
+      : members;
+
     res.json({
       success: true,
       family,
-      members,
+      members: safeMembers,
       unions,
       relationships,
-      currentUserRole: req.familyRole || (family.createdBy?.toString() === req.user._id.toString() ? 'owner' : 'viewer'),
+      currentUserRole: effectiveRole,
     });
   } catch (error) {
     next(error);
@@ -559,6 +597,8 @@ export async function deleteFamily(req, res, next) {
       FamilyUnion.deleteMany({ familyId }),
       Relationship.deleteMany({ familyId }),
       ActivityLog.deleteMany({ familyId }),
+      Invitation.deleteMany({ familyId }),
+      EditSuggestion.deleteMany({ familyId }),
     ]);
 
     res.json({

@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Lock, Eye, EyeOff, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { authAPI, setAccessToken } from '../services/api.js';
+import { authAPI } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { AnimatedThemeToggler } from '../components/ui/animated-theme-toggler.jsx';
 import GradientASCII from '../components/ui/GradientASCII.jsx';
+import { usePageSeo } from '../utils/usePageSeo.js';
 
 export default function ResetPasswordPage() {
+  usePageSeo({
+    title: 'Reset Password — F@milyTree',
+    robots: 'noindex, nofollow',
+  });
   const { token } = useParams();
   const navigate = useNavigate();
+  const { setAuthenticatedSession } = useAuth();
   const { isDark } = useTheme();
 
   const [password, setPassword] = useState('');
@@ -34,8 +41,8 @@ export default function ResetPasswordPage() {
     setIsSubmitting(true);
     try {
       const res = await authAPI.resetPassword(token, password);
-      if (res.accessToken) {
-        setAccessToken(res.accessToken);
+      if (res.accessToken && res.user) {
+        setAuthenticatedSession(res.user, res.accessToken);
       }
       setSuccess(true);
       setTimeout(() => {

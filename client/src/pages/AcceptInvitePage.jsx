@@ -3,8 +3,13 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, Loader2, ArrowRight, Shield } from 'lucide-react';
 import { invitationAPI } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePageSeo } from '../utils/usePageSeo.js';
 
 export default function AcceptInvitePage() {
+  usePageSeo({
+    title: 'Family Tree Invitation — F@milyTree',
+    robots: 'noindex, nofollow',
+  });
   const { token } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, loading: authLoading } = useAuth();

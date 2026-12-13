@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /demo
+Disallow: /tree
+Disallow: /app
+Disallow: /login
+Disallow: /signup
+Disallow: /reset-password
+Disallow: /invite
+Disallow: /api/
+
+# Replace with your live domain sitemap URL after deployment configuration:
+# Sitemap: https://your-production-domain.com/sitemap.xml

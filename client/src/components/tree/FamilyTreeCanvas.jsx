@@ -39,6 +39,7 @@ import {
   COUPLE_HEIGHT_HORIZONTAL,
 } from '../../utils/layoutEngine.js';
 import { triggerUpcomingMilestoneNotifications } from '../../utils/notifications.js';
+import { usePageSeo } from '../../utils/usePageSeo.js';
 import { INITIAL_FAMILY_DATA } from '../../data/mockFamilyData.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
@@ -148,6 +149,9 @@ function normalizeData(treeResponse, activeUserId = null) {
   const relsToRemove = new Set();
   const relsToAdd = [];
 
+  const rawMemberById = new Map(rawMembers.map(m => [m.id, m]));
+  const unionById = new Map(unions.map(u => [u.id, u]));
+
   childToSingleParentRels.forEach((parentRels, childId) => {
     if (parentRels.length >= 2) {
       const p1Id = parentRels[0].singleParentId;
@@ -159,8 +163,8 @@ function normalizeData(treeResponse, activeUserId = null) {
       );
 
       if (!existingUnion) {
-        const p1 = rawMembers.find(m => m.id === p1Id);
-        const p2 = rawMembers.find(m => m.id === p2Id);
+        const p1 = rawMemberById.get(p1Id);
+        const p2 = rawMemberById.get(p2Id);
         const isP1Male = p1?.gender === 'male';
         const partner1Id = isP1Male ? p1Id : p2Id;
         const partner2Id = isP1Male ? p2Id : p1Id;
@@ -176,6 +180,7 @@ function normalizeData(treeResponse, activeUserId = null) {
           notes: '',
         };
         unions.push(existingUnion);
+        unionById.set(existingUnion.id, existingUnion);
       }
 
       relsToRemove.add(parentRels[0].id);
@@ -207,7 +212,7 @@ function normalizeData(treeResponse, activeUserId = null) {
     if (r.singleParentId) {
       parents.push(r.singleParentId);
     } else if (r.unionId) {
-      const u = unions.find(x => x.id === r.unionId);
+      const u = unionById.get(r.unionId);
       if (u) {
         if (u.partner1Id) parents.push(u.partner1Id);
         if (u.partner2Id) parents.push(u.partner2Id);
@@ -286,6 +291,14 @@ function normalizeData(treeResponse, activeUserId = null) {
 }
 
 function FamilyTreeCanvasInternal({ isDemoMode = false }) {
+  usePageSeo({
+    title: isDemoMode
+      ? 'Interactive Family Tree Demo — F@milyTree'
+      : 'My Family Tree — F@milyTree',
+    description:
+      'Interactive family tree canvas with couple cards, relationship finder, milestones, and collaborative editing.',
+    robots: isDemoMode ? 'index, follow' : 'noindex, nofollow',
+  });
   const reactFlow = useReactFlow();
   const { user, logout } = useAuth();
   const { isDark } = useTheme();
@@ -348,8 +361,12 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     mode: 'child',
   });
 
+  const [deleteConfirmFamilyId, setDeleteConfirmFamilyId] = useState(null);
+  const [isDeletingFamily, setIsDeletingFamily] = useState(false);
+
   // Effective edit permission: real 'viewer' role is always read-only; privacy preview mode also locks edits
   const isActualViewerRole = !isDemoMode && currentUserRole === 'viewer';
+  const effectivePrivacyMode = isActualViewerRole ? 'viewer' : privacyMode;
   const canEdit = !isActualViewerRole && privacyMode !== 'viewer';
 
   // React Flow State
@@ -448,7 +465,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     data = familyData,
     cUnions = collapsedUnionIds,
     cMembers = collapsedMemberIds,
-    privMode = privacyMode,
+    privMode = effectivePrivacyMode,
     positionsOverride = null,
     editAllowed = canEdit,
     bFilter = branchFilter
@@ -545,6 +562,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    effectivePrivacyMode,
     canEdit,
     customPositions,
     reactFlow,
@@ -708,6 +726,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           (res.family.createdBy?.toString() === (user?._id || user?.id)?.toString() ? 'owner' : 'viewer');
         setCurrentUserRole(resolvedRole);
         const effectiveCanEdit = resolvedRole !== 'viewer' && privacyMode !== 'viewer';
+        const loadedPrivacyMode = resolvedRole === 'viewer' ? 'viewer' : privacyMode;
 
         setFamilyData(normalized);
         setSelectedMember(prev => prev ? normalized.members.find(m => m.id === prev.id) || null : null);
@@ -735,7 +754,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           normalized,
           undefined,
           undefined,
-          undefined,
+          loadedPrivacyMode,
           savedPositions,
           effectiveCanEdit,
           branchFilterRef.current
@@ -934,8 +953,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     const cloudPos = familyData.familyInfo?.layoutPositions?.[dirKey] || {};
     const dirPositions = Object.keys(cloudPos).length > 0 ? cloudPos : loadSavedPositions(famId, direction);
     setCustomPositions(dirPositions);
-    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, privacyMode, dirPositions, canEdit, branchFilter);
-  }, [direction, focusMemberId, branchFilter, collapsedUnionIds, collapsedMemberIds, privacyMode, canEdit]);
+    refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, effectivePrivacyMode, dirPositions, canEdit, branchFilter);
+  }, [direction, focusMemberId, branchFilter, collapsedUnionIds, collapsedMemberIds, effectivePrivacyMode, canEdit]);
 
   // Global Cmd+K / Ctrl+K shortcut to open Command Palette search
   useEffect(() => {
@@ -1171,15 +1190,20 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     }
   }, [loadFamilyFromDb, showToast]);
 
-  // Delete Entire Family Tree from MongoDB
-  const handleDeleteFamily = useCallback(async (familyId) => {
-    if (!window.confirm("Are you sure you want to delete this family tree from the database? This cannot be undone.")) {
-      return;
-    }
+  // Delete Entire Family Tree from MongoDB (via accessible in-app dialog)
+  const handleDeleteFamily = useCallback((familyId) => {
+    setDeleteConfirmFamilyId(familyId);
+  }, []);
+
+  const executeDeleteFamily = useCallback(async () => {
+    const familyId = deleteConfirmFamilyId;
+    if (!familyId) return;
+    setIsDeletingFamily(true);
     try {
       await familyAPI.deleteFamily(familyId);
+      setDeleteConfirmFamilyId(null);
       showToast("🗑️ Family tree deleted from database.");
-      
+
       const famsRes = await familyAPI.getMyFamilies();
       const remaining = famsRes.families || [];
       setAvailableFamilies(remaining);
@@ -1187,7 +1211,6 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       if (remaining.length > 0) {
         await loadFamilyFromDb(remaining[0]._id);
       } else {
-        // Automatically create a fresh tree in MongoDB
         const defaultFamName = `${user?.name ? user.name.split(' ')[0] + "'s" : 'My'} Family Tree`;
         const createRes = await familyAPI.createFamily({
           familyName: defaultFamName,
@@ -1200,9 +1223,11 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       }
     } catch (err) {
       console.error("Failed to delete family:", err);
-      alert("Failed to delete family tree: " + (err.message || 'Server error'));
+      showToast("Failed to delete family tree: " + (err.message || 'Server error'));
+    } finally {
+      setIsDeletingFamily(false);
     }
-  }, [direction, loadFamilyFromDb, refreshLayout, showToast, user]);
+  }, [deleteConfirmFamilyId, loadFamilyFromDb, showToast, user]);
 
   // Claim Profile (Persisted to DB)
   const handleClaimProfile = useCallback(async (memberId) => {
@@ -1214,9 +1239,11 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       try {
         await memberAPI.claimProfile(memberId);
         await loadFamilyFromDb(currentFamId);
+        showToast('Profile claimed and linked to your account!');
         return;
       } catch (e) {
-        console.warn("DB claim failed, falling back to local state:", e);
+        showToast(e.message || 'Unable to claim profile.');
+        return;
       }
     }
 
@@ -1487,6 +1514,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    effectivePrivacyMode,
     canEdit,
     refreshLayout,
     showToast,
@@ -1531,6 +1559,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    effectivePrivacyMode,
     canEdit,
     refreshLayout,
     showToast,
@@ -1885,6 +1914,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     collapsedUnionIds,
     collapsedMemberIds,
     privacyMode,
+    effectivePrivacyMode,
     canEdit,
     refreshLayout,
     updateCustomPositionsAfterAdd,
@@ -2204,7 +2234,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           memberCount: activeMembersList.length,
           unionCount: familyData.unions.length,
         }}
-        privacyMode={privacyMode}
+        privacyMode={effectivePrivacyMode}
         onTogglePrivacy={() => setPrivacyMode(prev => prev === 'editor' ? 'viewer' : 'editor')}
         onOpenStats={() => setIsStatsOpen(true)}
         onOpenArchive={() => setIsArchiveOpen(true)}
@@ -2245,6 +2275,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         pendingSuggestionsCount={pendingSuggestionsCount}
         canInstallApp={Boolean(deferredInstallPrompt)}
         onInstallApp={handleInstallApp}
+        onNotify={showToast}
       />
 
       {/* Highlighted Relationship Path Banner */}
@@ -2362,7 +2393,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         relationships={familyData.relationships}
         allMembers={familyData.members}
         currentUserId={familyData.currentUserId}
-        privacyMode={privacyMode}
+        privacyMode={effectivePrivacyMode}
         isOpen={Boolean(selectedMember)}
         onClose={() => setSelectedMember(null)}
         onFocusMember={handleFocusMember}
@@ -2526,6 +2557,47 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         allMembers={familyData.members}
         onAddMember={handleAddMember}
       />
+
+      {/* Delete Family Confirmation Dialog */}
+      {deleteConfirmFamilyId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delete family tree"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
+          onClick={() => !isDeletingFamily && setDeleteConfirmFamilyId(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100"
+          >
+            <h3 className="text-base font-bold text-rose-600 dark:text-rose-400">
+              Delete Family Tree?
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              This will permanently remove this family tree and all its members, unions, and history from the database. This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isDeletingFamily}
+                onClick={() => setDeleteConfirmFamilyId(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingFamily}
+                onClick={executeDeleteFamily}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
+              >
+                {isDeletingFamily ? 'Deleting...' : 'Yes, Delete Tree'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

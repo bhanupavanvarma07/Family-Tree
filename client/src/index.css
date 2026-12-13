@@ -242,3 +242,16 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
 }
 
+/* Respect OS-level reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
