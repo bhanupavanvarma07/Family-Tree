@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
 
-# Production build
+# Production build & test reports
 dist/
+playwright-report/
+test-results/
 
 # Environment variables
 .env

@@ -2,9 +2,9 @@ name: CI — Tests & Production Build
 
 on:
   push:
-    branches: [main, production-readiness-upgrade]
+    branches: [main, production-readiness-upgrade, final-production-audit]
   pull_request:
-    branches: [main, production-readiness-upgrade]
+    branches: [main, production-readiness-upgrade, final-production-audit]
 
 jobs:
   backend-and-frontend-tests:
