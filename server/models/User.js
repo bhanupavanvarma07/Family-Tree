@@ -39,6 +39,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    lastSeenAt: {
+      type: Date,
+      default: null,
+    },
     isVerified: {
       type: Boolean,
       default: true,

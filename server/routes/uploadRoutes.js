@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { uploadToCloudinary } from '../config/cloudinary.js';
+import { uploadToCloudinary, uploadChatMediaToCloudinary } from '../config/cloudinary.js';
 import { requireAuth } from '../middleware/auth.js';
 import { uploadLimiter } from '../middleware/rateLimiter.js';
 
@@ -16,6 +16,19 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const ALLOWED_EXTENSIONS = /\.(jpe?g|png|webp|gif)$/i;
+
+// Whitelist of permitted chat voice-note audio MIME types
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  'audio/webm',
+  'video/webm', // Some Chromium builds report MediaRecorder audio as video/webm
+  'audio/ogg',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/mpeg',
+  'audio/wav',
+]);
+
+const ALLOWED_AUDIO_EXTENSIONS = /\.(webm|ogg|opus|m4a|mp4|mp3|wav)$/i;
 
 /**
  * Inspects file buffer magic bytes to guard against spoofed MIME headers/extensions.
@@ -50,6 +63,47 @@ export function isValidImageMagicBytes(buffer) {
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buffer.subarray(8, 12).toString('ascii') === 'WEBP'
   ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Inspects audio buffer magic bytes (WebM/EBML, OggS, WAV, MP3, MP4/M4A).
+ */
+export function isValidAudioMagicBytes(buffer) {
+  if (!buffer || buffer.length < 12) return false;
+
+  // WebM / Matroska EBML header: 1A 45 DF A3
+  if (
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    return true;
+  }
+  // Ogg / Opus: OggS
+  if (buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+    return true;
+  }
+  // WAV: RIFF....WAVE
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WAVE'
+  ) {
+    return true;
+  }
+  // MP3 with ID3 header or MPEG sync word
+  if (
+    buffer.subarray(0, 3).toString('ascii') === 'ID3' ||
+    (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)
+  ) {
+    return true;
+  }
+  // MP4 / M4A / AAC container: ....ftyp
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
     return true;
   }
 
@@ -98,6 +152,68 @@ router.post('/', requireAuth, uploadLimiter, upload.single('image'), async (req,
       success: true,
       message: 'Image uploaded successfully.',
       imageUrl: result.secure_url,
+      publicId: result.public_id,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const uploadChatMedia = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB max for chat photos or voice notes
+    files: 1,
+  },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const baseMime = (file.mimetype || '').split(';')[0].trim().toLowerCase();
+
+    const isImg = ALLOWED_MIME_TYPES.has(baseMime) && ALLOWED_EXTENSIONS.test(ext);
+    const isAud = ALLOWED_AUDIO_MIME_TYPES.has(baseMime) && ALLOWED_AUDIO_EXTENSIONS.test(ext);
+
+    if (isImg || isAud) {
+      cb(null, true);
+    } else {
+      cb(
+        new Error('Unsupported chat attachment. Only JPEG/PNG/WEBP/GIF images or WEBM/OGG/MP3/M4A/WAV voice notes are allowed.'),
+        false
+      );
+    }
+  },
+});
+
+// Upload chat photo or voice note to Cloudinary
+router.post('/chat-media', requireAuth, uploadLimiter, uploadChatMedia.single('media'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Please attach an image or voice note file.' });
+    }
+
+    const baseMime = (req.file.mimetype || '').split(';')[0].trim().toLowerCase();
+    const isImg = ALLOWED_MIME_TYPES.has(baseMime);
+    const kind = isImg ? 'image' : 'audio';
+
+    if (isImg && !isValidImageMagicBytes(req.file.buffer)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid image file signature.',
+      });
+    }
+
+    if (!isImg && !isValidAudioMagicBytes(req.file.buffer)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid audio file signature.',
+      });
+    }
+
+    const result = await uploadChatMediaToCloudinary(req.file.buffer, kind, baseMime);
+
+    res.json({
+      success: true,
+      kind,
+      mediaUrl: result.secure_url,
       publicId: result.public_id,
     });
   } catch (error) {

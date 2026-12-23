@@ -12,6 +12,9 @@ import FamilyUnion from '../models/FamilyUnion.js';
 import Relationship from '../models/Relationship.js';
 import Invitation from '../models/Invitation.js';
 import ActivityLog from '../models/ActivityLog.js';
+import ChatConversation from '../models/ChatConversation.js';
+import ChatMessage from '../models/ChatMessage.js';
+import PushSubscription from '../models/PushSubscription.js';
 
 /**
  * Isolated MongoDB End-to-End Integration Tests.
@@ -223,6 +226,79 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
     });
     assert.equal(relCycle.status, 400);
 
+    // 6b. Real-time Family Chat, DM Anti-IDOR, Edit/React/Delete & Push Subscription
+    const ownerConvRes = await fetch(`${baseUrl}/chat/conversations?familyId=${familyId}`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(ownerConvRes.status, 200);
+    const ownerConvJson = await ownerConvRes.json();
+    assert.ok(ownerConvJson.familyGroup?._id);
+    const groupConvId = ownerConvJson.familyGroup._id;
+
+    // Owner sends message into family group chat
+    const sendGroupRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ type: 'text', text: 'Hello Family!' }),
+    });
+    assert.equal(sendGroupRes.status, 201);
+    const groupMsgId = (await sendGroupRes.json()).message._id;
+
+    // Viewer CANNOT edit Owner's message (403), but CAN react to it (200)
+    const viewerEditRes = await fetch(`${baseUrl}/chat/messages/${groupMsgId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerData.accessToken}` },
+      body: JSON.stringify({ text: 'Hacked text' }),
+    });
+    assert.equal(viewerEditRes.status, 403);
+
+    const viewerReactRes = await fetch(`${baseUrl}/chat/messages/${groupMsgId}/react`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerData.accessToken}` },
+      body: JSON.stringify({ emoji: '❤️' }),
+    });
+    assert.equal(viewerReactRes.status, 200);
+
+    // Non-member outsider CANNOT read Family A chat OR open DM with Owner A (403 IDOR prevention)
+    const outsiderEmail = `outsider_${Date.now()}@test.local`;
+    const regOutsiderRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Outsider', email: outsiderEmail, password: 'Password123' }),
+    });
+    const outsiderData = await regOutsiderRes.json();
+    createdUserIds.push(outsiderData.user._id);
+
+    const outsiderChatRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/messages`, {
+      headers: { Authorization: `Bearer ${outsiderData.accessToken}` },
+    });
+    assert.equal(outsiderChatRes.status, 403);
+
+    const outsiderDmRes = await fetch(`${baseUrl}/chat/dm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${outsiderData.accessToken}` },
+      body: JSON.stringify({ targetUserId: ownerData.user._id }),
+    });
+    assert.equal(outsiderDmRes.status, 403);
+
+    // Owner and Viewer (sharing Family A) CAN open 1-on-1 DM & subscribe/unsubscribe Web Push
+    const dmRes = await fetch(`${baseUrl}/chat/dm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ targetUserId: viewerData.user._id, familyId }),
+    });
+    assert.equal(dmRes.status, 200);
+
+    const pushSubRes = await fetch(`${baseUrl}/push/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        endpoint: `https://push.example.test/sub_${Date.now()}`,
+        keys: { p256dh: 'test_p256dh_key_value', auth: 'test_auth_key_value' },
+      }),
+    });
+    assert.equal(pushSubRes.status, 201);
+
     // 7. Logout revokes refresh session
     const logoutRes = await fetch(`${baseUrl}/auth/logout`, {
       method: 'POST',
@@ -244,6 +320,14 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
         Relationship.deleteMany({ familyId: { $in: createdFamilyIds } }),
         Invitation.deleteMany({ familyId: { $in: createdFamilyIds } }),
         ActivityLog.deleteMany({ familyId: { $in: createdFamilyIds } }),
+        ChatConversation.deleteMany({
+          $or: [
+            { familyId: { $in: createdFamilyIds } },
+            { participants: { $in: createdUserIds } },
+          ],
+        }),
+        ChatMessage.deleteMany({ senderId: { $in: createdUserIds } }),
+        PushSubscription.deleteMany({ userId: { $in: createdUserIds } }),
       ]);
     }
     if (createdUserIds.length) {

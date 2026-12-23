@@ -1,5 +1,8 @@
+import { pushAPI } from '../services/api.js';
+
 /**
- * Important Date Notifications, Recurring Calendar (.ics) Reminders, and WhatsApp Wishes
+ * Important Date Notifications, Recurring Calendar (.ics) Reminders, WhatsApp Wishes,
+ * and Background Web Push (VAPID) Subscriptions
  */
 
 const ALERTS_ENABLED_KEY = 'familytree_milestone_alerts_enabled';
@@ -225,4 +228,95 @@ export function downloadMilestoneICS(milestone, familyName = 'Family Tree') {
   a.download = `${milestone.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-reminder.ics`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export function getWebPushCapabilities() {
+  if (typeof window === 'undefined') {
+    return { supported: false, isIOS: false, isStandalone: false, needsInstallForIOS: false };
+  }
+  const ua = window.navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
+  const supported =
+    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  return {
+    supported,
+    isIOS,
+    isStandalone,
+    needsInstallForIOS: isIOS && !isStandalone,
+  };
+}
+
+export async function getActivePushSubscription() {
+  const { supported } = getWebPushCapabilities();
+  if (!supported) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
+}
+
+export async function subscribeToWebPush() {
+  const caps = getWebPushCapabilities();
+  if (!caps.supported) {
+    throw new Error(
+      caps.needsInstallForIOS
+        ? 'On iPhone/iPad, tap Share → Add to Home Screen first to enable background notifications.'
+        : 'Web Push notifications are not supported in this browser.'
+    );
+  }
+
+  const keyRes = await pushAPI.getVapidPublicKey();
+  if (!keyRes?.configured || !keyRes?.publicKey) {
+    throw new Error('Background push keys (VAPID) are not configured on the server yet.');
+  }
+
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') {
+    throw new Error('Notification permission was denied. Enable notifications in browser settings.');
+  }
+
+  const reg = await navigator.serviceWorker.ready;
+  let subscription = await reg.pushManager.getSubscription();
+
+  if (!subscription) {
+    subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey),
+    });
+  }
+
+  const subJson = subscription.toJSON();
+  await pushAPI.subscribe({
+    endpoint: subJson.endpoint,
+    keys: subJson.keys,
+  });
+
+  return subscription;
+}
+
+export async function unsubscribeFromWebPush() {
+  const sub = await getActivePushSubscription();
+  if (sub) {
+    const endpoint = sub.endpoint;
+    await sub.unsubscribe().catch(() => {});
+    await pushAPI.unsubscribe(endpoint).catch(() => {});
+  } else {
+    await pushAPI.unsubscribe(null).catch(() => {});
+  }
 }

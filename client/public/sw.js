@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'familytree-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = ['/index.html', '/manifest.webmanifest', '/icon.svg', '/theme-init.js'];
 
 self.addEventListener('install', (event) => {
@@ -27,11 +27,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Strictly never cache cross-origin, API, or auth responses
+  // Strictly never cache cross-origin, API, socket.io, or auth responses
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/auth') ||
+    url.pathname.startsWith('/socket.io') ||
     url.pathname === '/sw.js'
   ) {
     return;
@@ -84,16 +85,54 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Handle notification click: focus existing window or open /tree
+// Handle incoming background Web Push notifications (even when PWA/tab is closed)
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+
+  const title = payload.title || 'F@milyTree Chat';
+  const options = {
+    body: payload.body || 'New family message received',
+    icon: payload.icon || '/icon.svg',
+    badge: payload.badge || '/icon.svg',
+    tag: payload.tag || 'familytree-chat',
+    renotify: true,
+    vibrate: [160, 80, 160],
+    data: {
+      url: payload?.data?.url || '/tree',
+      conversationId: payload?.data?.conversationId || null,
+      familyId: payload?.data?.familyId || null,
+    },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+// Handle notification click: focus existing window or open /tree (with ?chat=... deep link)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification?.data?.url || '/tree';
+  const conversationId = event.notification?.data?.conversationId || null;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
       for (const client of clientsArr) {
         if ('focus' in client) {
-          client.navigate?.(targetUrl).catch(() => {});
+          if (conversationId && client.url.includes('/tree')) {
+            client.postMessage({
+              type: 'OPEN_CHAT_CONVERSATION',
+              conversationId,
+              url: targetUrl,
+            });
+          } else {
+            client.navigate?.(targetUrl).catch(() => {});
+          }
           return client.focus();
         }
       }

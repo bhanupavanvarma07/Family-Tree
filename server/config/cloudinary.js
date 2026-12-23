@@ -82,4 +82,49 @@ export async function deleteFromCloudinaryByUrl(imageUrl) {
   }
 }
 
+export async function uploadChatMediaToCloudinary(buffer, kind = 'image', mimetype = 'application/octet-stream') {
+  const isConfigured = configureCloudinary();
+
+  if (!isConfigured) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Media storage (Cloudinary) is not configured on the server.');
+    }
+    if (buffer.length <= 2 * 1024 * 1024) {
+      const safeMime = (mimetype || (kind === 'audio' ? 'audio/webm' : 'image/png')).split(';')[0];
+      return {
+        secure_url: `data:${safeMime};base64,${buffer.toString('base64')}`,
+        public_id: `mock_chat_${Date.now()}`,
+      };
+    }
+    return {
+      secure_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
+      public_id: `mock_chat_${Date.now()}`,
+    };
+  }
+
+  const isAudio = kind === 'audio';
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      isAudio
+        ? {
+            folder: 'familytree/chat-audio',
+            resource_type: 'video',
+          }
+        : {
+            folder: 'familytree/chat-images',
+            resource_type: 'image',
+            transformation: [
+              { width: 1400, crop: 'limit' },
+              { quality: 'auto', fetch_format: 'auto' },
+            ],
+          },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(buffer);
+  });
+}
+
 export default cloudinary;

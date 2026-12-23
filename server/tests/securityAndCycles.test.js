@@ -9,7 +9,7 @@ import {
   getRefreshSecret,
   hashToken,
 } from '../config/authConfig.js';
-import { isValidImageMagicBytes } from '../routes/uploadRoutes.js';
+import { isValidImageMagicBytes, isValidAudioMagicBytes } from '../routes/uploadRoutes.js';
 import { isDestructiveSeedBlocked } from '../utils/seedData.js';
 import { sanitizeObject } from '../utils/sanitizer.js';
 import { app } from '../server.js';
@@ -135,6 +135,16 @@ test('Upload Magic Bytes: accepts genuine JPEG/PNG/GIF/WEBP headers and rejects 
   assert.equal(isValidImageMagicBytes(gifBuf), true);
   assert.equal(isValidImageMagicBytes(webpBuf), true);
   assert.equal(isValidImageMagicBytes(fakeSvgBuf), false);
+
+  const webmBuf = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const oggBuf = Buffer.from('OggS000000000000', 'ascii');
+  const wavBuf = Buffer.from('RIFF0000WAVEfmt ', 'ascii');
+  const m4aBuf = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]);
+  assert.equal(isValidAudioMagicBytes(webmBuf), true);
+  assert.equal(isValidAudioMagicBytes(oggBuf), true);
+  assert.equal(isValidAudioMagicBytes(wavBuf), true);
+  assert.equal(isValidAudioMagicBytes(m4aBuf), true);
+  assert.equal(isValidAudioMagicBytes(fakeSvgBuf), false);
 });
 
 test('Sanitizer: strips XSS vectors while preserving password characters', () => {
@@ -165,6 +175,8 @@ test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod
     const cspHeader = healthRes.headers.get('content-security-policy');
     assert.ok(cspHeader && cspHeader.includes("default-src 'self'"), 'Expected Helmet Content-Security-Policy header');
     assert.ok(cspHeader.includes('https://accounts.google.com/gsi/client'), 'CSP should permit Google Identity script');
+    assert.ok(cspHeader.includes('wss://*.onrender.com'), 'CSP should permit secure WebSocket connections to Render API');
+    assert.ok(cspHeader.includes('media-src'), 'CSP should define media-src for chat voice notes');
     const healthJson = await healthRes.json();
     assert.equal(healthJson.service, 'F@milyTree API');
     assert.equal(healthJson.database, 'disconnected');
@@ -179,7 +191,13 @@ test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod
     process.env.NODE_ENV = prevEnv;
 
     // 3. Unauthenticated protected endpoints reject with 401
-    for (const path of ['/api/auth/me', '/api/families', '/api/suggestions?familyId=65f1a2b3c4d5e6f7a8b9c0d1']) {
+    for (const path of [
+      '/api/auth/me',
+      '/api/families',
+      '/api/suggestions?familyId=65f1a2b3c4d5e6f7a8b9c0d1',
+      '/api/chat/conversations',
+      '/api/push/vapid-public-key',
+    ]) {
       const r = await fetch(`${baseUrl}${path}`);
       assert.equal(r.status, 401, `Expected 401 for unauthenticated ${path}`);
     }

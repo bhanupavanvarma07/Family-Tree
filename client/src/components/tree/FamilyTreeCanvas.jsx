@@ -30,6 +30,7 @@ import InviteModal from '../collaboration/InviteModal.jsx';
 import CollaboratorsModal from '../collaboration/CollaboratorsModal.jsx';
 import ActivityDrawer from '../collaboration/ActivityDrawer.jsx';
 import SuggestionsModal from '../collaboration/SuggestionsModal.jsx';
+import FamilyChatDrawer from '../chat/FamilyChatDrawer.jsx';
 
 import {
   getTreeLayout,
@@ -53,6 +54,7 @@ import {
   invitationAPI,
   suggestionAPI,
 } from '../../services/api.js';
+import { disconnectChatSocket } from '../../services/socket.js';
 
 const nodeTypes = {
   memberNode: MemberCardNode,
@@ -353,6 +355,9 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   const [isRelationFinderOpen, setIsRelationFinderOpen] = useState(false);
   const [relationTargetBId, setRelationTargetBId] = useState(null);
   const [isMilestonesOpen, setIsMilestonesOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [initialChatConvId, setInitialChatConvId] = useState(null);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [highlightedPath, setHighlightedPath] = useState(null);
   const [quickAddConfig, setQuickAddConfig] = useState({
     isOpen: false,
@@ -935,16 +940,34 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       }
     }
 
-    // Check for direct join link param (?join=CODE)
+    // Check for direct join link param (?join=CODE) or chat notification deep link (?chat=ID)
     const urlParams = new URLSearchParams(window.location.search);
     const joinCode = urlParams.get('join');
     if (joinCode) {
       setJoinCodeParam(joinCode.toUpperCase());
       setIsJoinOpen(true);
     }
+    const chatConv = urlParams.get('chat');
+    if (chatConv) {
+      setInitialChatConvId(chatConv);
+      setIsChatOpen(true);
+    }
 
     initConnection();
   }, [isDemoMode, user, loadFamilyFromDb, showToast]);
+
+  // Listen for Service Worker notification click deep-links while /tree is already open
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'OPEN_CHAT_CONVERSATION' && event.data.conversationId) {
+        setInitialChatConvId(event.data.conversationId);
+        setIsChatOpen(true);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, []);
 
   // Sync layout on direction/privacy/collapse/branchFilter/role change
   useEffect(() => {
@@ -2283,6 +2306,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         isLiveDb={isLiveDb}
         currentUser={user}
         onLogout={async () => {
+          disconnectChatSocket();
           await logout();
           navigate('/login');
         }}
@@ -2306,6 +2330,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         pendingSuggestionsCount={pendingSuggestionsCount}
         canInstallApp={Boolean(deferredInstallPrompt)}
         onInstallApp={handleInstallApp}
+        onOpenChat={() => setIsChatOpen(true)}
+        unreadChatCount={unreadChatCount}
         onNotify={showToast}
       />
 
@@ -2571,7 +2597,26 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         canEdit={canEdit}
       />
 
-      {/* Cmd + K Command Palette */}
+      {/* Real-Time WhatsApp-Style Family Chat & Direct Messages */}
+      <FamilyChatDrawer
+        isOpen={isChatOpen}
+        onClose={() => {
+          setIsChatOpen(false);
+          if (window.location.search.includes('chat=')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }}
+        familyId={familyData.familyInfo?._id || familyData.familyInfo?.id}
+        familyName={familyData.familyInfo?.familyName}
+        currentUser={user}
+        userRole={currentUserRole}
+        isDemoMode={isDemoMode}
+        initialConversationId={initialChatConvId}
+        onUnreadCountChange={setUnreadChatCount}
+        onNotify={showToast}
+      />
+
+      {/* Command Palette */}
       <CommandPalette
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}

@@ -32,6 +32,7 @@ import {
   X,
   Inbox,
   Smartphone,
+  MessageCircle,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FamilySwitcher from './FamilySwitcher.jsx';
@@ -86,6 +87,8 @@ export default function TreeControls({
   pendingSuggestionsCount = 0,
   canInstallApp = false,
   onInstallApp,
+  onOpenChat,
+  unreadChatCount = 0,
   onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
@@ -118,6 +121,12 @@ export default function TreeControls({
         icon: <GitCompare className="w-5 h-5 text-violet-600" />,
         label: 'How Are We Related?',
         onClick: onOpenRelationFinder,
+      },
+      {
+        icon: <MessageCircle className="w-5 h-5 text-emerald-600" />,
+        label: 'Family Chat',
+        onClick: onOpenChat,
+        badge: unreadChatCount > 0 ? unreadChatCount : null,
       },
       {
         icon: <Cake className="w-5 h-5 text-amber-500" />,
@@ -235,6 +244,8 @@ export default function TreeControls({
     onOpenRelationFinder,
     onOpenMilestones,
     upcomingMilestonesCount,
+    onOpenChat,
+    unreadChatCount,
     onQuickAdd,
     onOpenExport,
     onOpenInvite,
@@ -260,6 +271,11 @@ export default function TreeControls({
         label: 'Milestones',
         onClick: onOpenMilestones,
         badge: upcomingMilestonesCount > 0 ? upcomingMilestonesCount : null,
+      },
+      {
+        icon: <Layers className="w-5 h-5 text-indigo-500" />,
+        label: direction === 'vertical' ? 'Side View' : 'Top-Down',
+        onClick: onToggleDirection,
       },
       {
         icon: <Download className="w-5 h-5 text-blue-600 dark:text-blue-400" />,
@@ -333,6 +349,8 @@ export default function TreeControls({
     isActualViewerRole,
     onOpenMilestones,
     upcomingMilestonesCount,
+    direction,
+    onToggleDirection,
     onOpenExport,
     onOpenInvite,
     onOpenCollaborators,
@@ -895,13 +913,16 @@ export default function TreeControls({
 
         <button
           type="button"
-          onClick={onToggleDirection}
-          className="flex-1 py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 transition-colors cursor-pointer"
+          onClick={onOpenChat}
+          className="relative flex-1 py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-emerald-600 dark:text-emerald-400 active:bg-emerald-50 dark:active:bg-emerald-950/40 transition-colors cursor-pointer"
         >
-          <Layers className="w-4 h-4 text-indigo-500" />
-          <span className="text-[10px] font-bold">
-            {direction === 'vertical' ? 'Vertical' : 'Side'}
-          </span>
+          <MessageCircle className="w-4 h-4" />
+          <span className="text-[10px] font-bold">Chat</span>
+          {unreadChatCount > 0 && (
+            <span className="absolute top-0.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+              {unreadChatCount > 99 ? '99+' : unreadChatCount}
+            </span>
+          )}
         </button>
 
         <button

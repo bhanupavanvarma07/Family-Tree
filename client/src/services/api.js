@@ -284,4 +284,83 @@ export const uploadAPI = {
       body: formData,
     });
   },
+  uploadChatMedia: (fileOrBlob, filename = 'attachment.webp') => {
+    const formData = new FormData();
+    formData.append('media', fileOrBlob, filename);
+    return apiRequest('/upload/chat-media', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+};
+
+// -------------------------------------------------------------
+// REAL-TIME FAMILY CHAT & DM API
+// -------------------------------------------------------------
+export const chatAPI = {
+  getConversations: (familyId) =>
+    apiRequest(
+      familyId
+        ? `/chat/conversations?familyId=${encodeURIComponent(familyId)}`
+        : '/chat/conversations'
+    ),
+  openOrCreateDM: (targetUserId, familyId = null) =>
+    apiRequest('/chat/dm', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId, familyId }),
+    }),
+  getMessages: (conversationId, { before = null, limit = 45 } = {}) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (before) params.set('before', before);
+    return apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/messages?${params.toString()}`);
+  },
+  sendMessage: (conversationId, payload) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  markRead: (conversationId) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/read`, {
+      method: 'POST',
+    }),
+  editMessage: (messageId, text) =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ text }),
+    }),
+  deleteMessage: (messageId, scope = 'me') =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}?scope=${encodeURIComponent(scope)}`, {
+      method: 'DELETE',
+    }),
+  reactToMessage: (messageId, emoji) =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}/react`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+    }),
+  togglePinMessage: (conversationId, messageId = null) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ messageId }),
+    }),
+};
+
+// -------------------------------------------------------------
+// BACKGROUND WEB PUSH API (VAPID)
+// -------------------------------------------------------------
+export const pushAPI = {
+  getVapidPublicKey: () => apiRequest('/push/vapid-public-key'),
+  subscribe: (subscription) =>
+    apiRequest('/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    }),
+  unsubscribe: (endpoint = null) =>
+    apiRequest('/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+    }),
+  sendTest: () =>
+    apiRequest('/push/test', {
+      method: 'POST',
+    }),
 };

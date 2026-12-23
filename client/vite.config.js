@@ -17,6 +17,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-flow': ['@xyflow/react'],
           'vendor-motion': ['framer-motion'],
+          'vendor-socket': ['socket.io-client'],
           'vendor-three': ['three'],
         },
       },

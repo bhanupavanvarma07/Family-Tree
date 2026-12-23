@@ -11,6 +11,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 dotenv.config();
 
 import express from 'express';
+import http from 'http';
 import mongoose from 'mongoose';
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
@@ -32,6 +33,9 @@ import activityRoutes from './routes/activityRoutes.js';
 import invitationRoutes from './routes/invitationRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import suggestionRoutes from './routes/suggestionRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
+import pushRoutes from './routes/pushRoutes.js';
+import { initChatSocket } from './socket/chatSocket.js';
 
 const app = express();
 let PORT = parseInt(process.env.PORT || '5001', 10);
@@ -84,10 +88,12 @@ app.use(
           'https://lh3.googleusercontent.com',
           'https://*.googleusercontent.com',
         ],
-        mediaSrc: ["'self'", 'blob:'],
+        mediaSrc: ["'self'", 'blob:', 'data:', 'https://res.cloudinary.com'],
         connectSrc: [
           "'self'",
           ...allowedOrigins,
+          'wss://*.onrender.com',
+          ...(process.env.NODE_ENV !== 'production' ? ['ws://localhost:*', 'ws://127.0.0.1:*'] : []),
           'https://accounts.google.com',
           'https://oauth2.googleapis.com',
           'https://res.cloudinary.com',
@@ -176,6 +182,8 @@ app.use('/api/activities', activityRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/suggestions', suggestionRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/push', pushRoutes);
 
 // Serve static client assets in production if client/dist exists (supports all-in-one fullstack deployment)
 const clientDistPath = path.join(__dirname, '../client/dist');
@@ -190,18 +198,19 @@ if (fs.existsSync(clientDistPath)) {
 // Global Error Handler
 app.use(errorHandler);
 
-function startServer(portToTry) {
-  const server = app.listen(portToTry, () => {
+function startServer(httpServer, portToTry) {
+  httpServer.listen(portToTry, () => {
     PORT = portToTry;
     console.log(`🚀 F@milyTree API Server running on port ${portToTry}`);
     console.log(`🌐 Accepting client requests from: ${allowedOrigins.join(', ')}`);
   });
 
-  server.on('error', (err) => {
+  httpServer.removeAllListeners('error');
+  httpServer.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(`⚠️ Port ${portToTry} is occupied. Trying next port: ${portToTry + 1}...`);
-        startServer(portToTry + 1);
+        startServer(httpServer, portToTry + 1);
       } else {
         console.error(`🚨 Fatal: Port ${portToTry} is already in use in production!`);
         process.exit(1);
@@ -212,11 +221,11 @@ function startServer(portToTry) {
     }
   });
 
-  server.requestTimeout = 30000;
-  server.headersTimeout = 35000;
-  server.keepAliveTimeout = 65000;
+  httpServer.requestTimeout = 30000;
+  httpServer.headersTimeout = 35000;
+  httpServer.keepAliveTimeout = 65000;
 
-  return server;
+  return httpServer;
 }
 
 let activeServer = null;
@@ -227,8 +236,11 @@ async function startApp() {
     // Connect to MongoDB first
     await connectDB();
 
-    // Start API only after database connection (migrations live in server/scripts/backfillFamilyCodes.js)
-    activeServer = startServer(PORT);
+    const httpServer = http.createServer(app);
+    initChatSocket(httpServer, allowedOrigins);
+
+    // Start API + Socket.io only after database connection (migrations live in server/scripts/backfillFamilyCodes.js)
+    activeServer = startServer(httpServer, PORT);
   } catch (error) {
     console.error('F@milyTree startup failed:', error.message);
     process.exit(1);
