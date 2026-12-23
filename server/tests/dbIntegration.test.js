@@ -288,6 +288,44 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
       body: JSON.stringify({ targetUserId: viewerData.user._id, familyId }),
     });
     assert.equal(dmRes.status, 200);
+    const dmConvId = (await dmRes.json()).conversation._id;
+
+    // Star + Forward message from Family Group to DM
+    const starRes = await fetch(`${baseUrl}/chat/messages/${groupMsgId}/star`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(starRes.status, 200);
+
+    const fwdRes = await fetch(`${baseUrl}/chat/messages/${groupMsgId}/forward`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ targetConversationId: dmConvId }),
+    });
+    assert.equal(fwdRes.status, 201);
+    assert.equal((await fwdRes.json()).message.forwarded, true);
+
+    // Owner enables Announcements-Only on Family Group -> Viewer blocked (403)
+    const lockRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ announcementsOnly: true }),
+    });
+    assert.equal(lockRes.status, 200);
+
+    const viewerLockedSend = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerData.accessToken}` },
+      body: JSON.stringify({ type: 'text', text: 'Should be blocked' }),
+    });
+    assert.equal(viewerLockedSend.status, 403);
+
+    const muteRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/mute`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${viewerData.accessToken}` },
+    });
+    assert.equal(muteRes.status, 200);
+    assert.equal((await muteRes.json()).isMuted, true);
 
     const pushSubRes = await fetch(`${baseUrl}/push/subscribe`, {
       method: 'POST',

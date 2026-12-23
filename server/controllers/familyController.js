@@ -8,6 +8,9 @@ import ActivityLog from '../models/ActivityLog.js';
 import Invitation from '../models/Invitation.js';
 import EditSuggestion from '../models/EditSuggestion.js';
 import { sanitizeString } from '../utils/sanitizer.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
+import { getFamilyAdminIds } from '../services/chatAuthService.js';
+import { sendPushToUsers } from '../services/pushService.js';
 
 // Helper to generate a unique readable family code (e.g. SURYA-4829 or FAM-9128)
 async function generateUniqueFamilyCode(familyName = 'FAM') {
@@ -204,6 +207,21 @@ export async function joinFamilyByCode(req, res, next) {
     } catch (logErr) {
       console.warn('Could not write activity log for collaborator joining:', logErr);
     }
+
+    getFamilyAdminIds(family._id, { includeEditors: false })
+      .then((ownerIds) => {
+        const recipients = ownerIds.filter((id) => id !== req.user._id.toString());
+        if (recipients.length > 0) {
+          return sendPushToUsers(recipients, {
+            title: `New Relative Joined ${family.familyName}`,
+            body: `${req.user.name || 'A relative'} joined using your Family Code.`,
+            tag: `join-${family._id}-${req.user._id}`,
+            url: '/tree',
+            familyId: family._id.toString(),
+          });
+        }
+      })
+      .catch(() => {});
 
     res.status(200).json({
       success: true,
@@ -419,6 +437,8 @@ export async function updateFamilyLayout(req, res, next) {
 
     await family.save();
 
+    emitTreeUpdated(familyId, req.user._id, `${req.user.name} arranged the family tree layout`);
+
     res.json({
       success: true,
       layoutPositions: family.layoutPositions,
@@ -605,6 +625,8 @@ export async function importTreeData(req, res, next) {
         summary: `Imported ${createdMembers.length} members, ${createdUnions.length} unions, and ${createdRelationships.length} relationships`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(familyId, req.user._id, `${req.user.name} imported ${createdMembers.length} members`);
 
     res.status(201).json({
       success: true,

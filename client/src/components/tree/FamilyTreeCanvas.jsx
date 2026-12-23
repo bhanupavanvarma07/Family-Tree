@@ -357,7 +357,9 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   const [isMilestonesOpen, setIsMilestonesOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [initialChatConvId, setInitialChatConvId] = useState(null);
+  const [initialDmUserId, setInitialDmUserId] = useState(null);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [onlineContacts, setOnlineContacts] = useState([]);
   const [highlightedPath, setHighlightedPath] = useState(null);
   const [quickAddConfig, setQuickAddConfig] = useState({
     isOpen: false,
@@ -2332,6 +2334,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onInstallApp={handleInstallApp}
         onOpenChat={() => setIsChatOpen(true)}
         unreadChatCount={unreadChatCount}
+        onlineContacts={onlineContacts}
         onNotify={showToast}
       />
 
@@ -2463,6 +2466,14 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
           setIsRelationFinderOpen(true);
         }}
         onSuggestEdit={isLiveDb ? handleCreateSuggestion : undefined}
+        onMessageMember={
+          isLiveDb
+            ? (targetUid) => {
+                setInitialDmUserId(targetUid);
+                setIsChatOpen(true);
+              }
+            : undefined
+        }
         canEdit={canEdit}
       />
 
@@ -2602,6 +2613,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         isOpen={isChatOpen}
         onClose={() => {
           setIsChatOpen(false);
+          setInitialDmUserId(null);
           if (window.location.search.includes('chat=')) {
             window.history.replaceState({}, document.title, window.location.pathname);
           }
@@ -2612,7 +2624,25 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         userRole={currentUserRole}
         isDemoMode={isDemoMode}
         initialConversationId={initialChatConvId}
+        initialDmUserId={initialDmUserId}
+        onClearInitialTarget={() => {
+          setInitialChatConvId(null);
+          setInitialDmUserId(null);
+        }}
+        familyMembers={familyData.members}
+        familyUnions={familyData.unions}
+        familyRelationships={familyData.relationships}
+        currentUserMemberId={currentUserMemberId}
         onUnreadCountChange={setUnreadChatCount}
+        onOnlineContactsChange={setOnlineContacts}
+        onTreeSyncEvent={(payload) => {
+          const activeFamId = (familyData.familyInfo?._id || familyData.familyInfo?.id || '').toString();
+          const myId = (user?._id || user?.id || '').toString();
+          if (payload?.familyId === activeFamId && payload?.actorUserId !== myId) {
+            loadFamilyFromDb(activeFamId, true);
+            if (payload.summary) showToast(`🔄 ${payload.summary}`);
+          }
+        }}
         onNotify={showToast}
       />
 

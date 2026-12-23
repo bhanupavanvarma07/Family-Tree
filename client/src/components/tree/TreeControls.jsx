@@ -89,6 +89,7 @@ export default function TreeControls({
   onInstallApp,
   onOpenChat,
   unreadChatCount = 0,
+  onlineContacts = [],
   onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
@@ -448,6 +449,33 @@ export default function TreeControls({
                 <span className="text-[10px] text-emerald-600 font-bold inline-flex items-center gap-1 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live DB
                 </span>
+              )}
+
+              {onlineContacts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenChat}
+                  title={`Online now: ${onlineContacts.map((c) => c.name).join(', ')}`}
+                  className="hidden xl:inline-flex items-center -space-x-1.5 pl-1 cursor-pointer group"
+                >
+                  {onlineContacts.slice(0, 3).map((c) => (
+                    <span
+                      key={c.userId}
+                      className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm overflow-hidden"
+                    >
+                      {c.avatarUrl ? (
+                        <img src={c.avatarUrl} alt={c.name} className="w-full h-full object-cover" />
+                      ) : (
+                        c.name?.[0] || 'U'
+                      )}
+                    </span>
+                  ))}
+                  {onlineContacts.length > 3 && (
+                    <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                      +{onlineContacts.length - 3}
+                    </span>
+                  )}
+                </button>
               )}
             </div>
           </div>

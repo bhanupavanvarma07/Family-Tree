@@ -32,6 +32,10 @@ test('API & Socket Services: export chatAPI and pushAPI methods cleanly', async 
   assert.equal(typeof chatAPI.openOrCreateDM, 'function');
   assert.equal(typeof chatAPI.sendMessage, 'function');
   assert.equal(typeof chatAPI.reactToMessage, 'function');
+  assert.equal(typeof chatAPI.toggleStarMessage, 'function');
+  assert.equal(typeof chatAPI.forwardMessage, 'function');
+  assert.equal(typeof chatAPI.toggleMuteConversation, 'function');
+  assert.equal(typeof chatAPI.updateConversationSettings, 'function');
   assert.equal(typeof chatAPI.deleteMessage, 'function');
   assert.equal(typeof pushAPI.getVapidPublicKey, 'function');
   assert.equal(typeof pushAPI.subscribe, 'function');

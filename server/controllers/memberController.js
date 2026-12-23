@@ -6,6 +6,7 @@ import ActivityLog from '../models/ActivityLog.js';
 import EditSuggestion from '../models/EditSuggestion.js';
 import { deleteFromCloudinaryByUrl } from '../config/cloudinary.js';
 import { sanitizeString } from '../utils/sanitizer.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
 
 function sanitizeImageUrl(url) {
   if (!url || typeof url !== 'string') return '';
@@ -107,6 +108,8 @@ export async function addMember(req, res, next) {
       });
     } catch (e) {}
 
+    emitTreeUpdated(familyId, req.user._id, `${req.user.name} added ${member.firstName}`);
+
     res.status(201).json({
       success: true,
       member,
@@ -172,6 +175,8 @@ export async function updateMember(req, res, next) {
       });
     } catch (e) {}
 
+    emitTreeUpdated(member.familyId, req.user._id, `${req.user.name} updated ${member.firstName}`);
+
     res.json({
       success: true,
       member,
@@ -201,6 +206,8 @@ export async function softDeleteMember(req, res, next) {
         summary: `Moved ${member.firstName} ${member.lastName} to Archive (Soft Delete)`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(member.familyId, req.user._id, `${req.user.name} archived ${member.firstName}`);
 
     res.json({
       success: true,
@@ -232,6 +239,8 @@ export async function restoreMember(req, res, next) {
         summary: `Restored ${member.firstName} ${member.lastName} to the active family tree`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(member.familyId, req.user._id, `${req.user.name} restored ${member.firstName}`);
 
     res.json({
       success: true,
@@ -278,6 +287,8 @@ export async function permanentlyDeleteMember(req, res, next) {
         summary: `Permanently deleted member ${member.firstName} ${member.lastName}`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(member.familyId, req.user._id, `${req.user.name} deleted a member`);
 
     res.json({
       success: true,
@@ -335,6 +346,8 @@ export async function claimProfile(req, res, next) {
         summary: `${req.user.name} claimed profile of ${claimed.firstName} ${claimed.lastName}`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(claimed.familyId, req.user._id, `${req.user.name} claimed a profile`);
 
     res.json({
       success: true,

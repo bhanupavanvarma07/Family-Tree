@@ -31,7 +31,9 @@ function configureCloudinary() {
 export function extractCloudinaryPublicId(imageUrl) {
   if (!imageUrl || typeof imageUrl !== 'string') return null;
   if (!imageUrl.includes('res.cloudinary.com/')) return null;
-  const match = imageUrl.match(/\/upload\/(?:v\d+\/)?(familytree\/profiles\/[^.?#]+)/i);
+  const match = imageUrl.match(
+    /\/upload\/(?:v\d+\/)?(familytree\/(?:profiles|chat-images|chat-audio)\/[^.?#]+)/i
+  );
   return match ? match[1] : null;
 }
 
@@ -73,8 +75,9 @@ export async function deleteFromCloudinaryByUrl(imageUrl) {
   if (!publicId) return false;
   if (!configureCloudinary()) return false;
 
+  const resourceType = publicId.includes('familytree/chat-audio/') ? 'video' : 'image';
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
     return true;
   } catch (err) {
     console.warn(`Cloudinary cleanup warning for ${publicId}:`, err.message);

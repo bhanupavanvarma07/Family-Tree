@@ -223,6 +223,31 @@ test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod
       headers: { Origin: 'https://evil-attacker.example.com' },
     });
     assert.equal(corsRes.status, 403);
+
+    // 7. Unknown /api/* endpoints return JSON 404 (never raw HTML pages)
+    const notFoundApiRes = await fetch(`${baseUrl}/api/does-not-exist-check`);
+    assert.equal(notFoundApiRes.status, 404);
+    assert.ok((notFoundApiRes.headers.get('content-type') || '').includes('application/json'));
+    const notFoundJson = await notFoundApiRes.json();
+    assert.equal(notFoundJson.success, false);
+
+    // 8. Daily milestones cron endpoint rejects missing/wrong secret
+    const prevCron = process.env.CRON_SECRET;
+    try {
+      delete process.env.CRON_SECRET;
+      const cronNoCfg = await fetch(`${baseUrl}/api/push/cron/daily-milestones`, { method: 'POST' });
+      assert.equal(cronNoCfg.status, 503);
+
+      process.env.CRON_SECRET = 'test_cron_secret_32_characters_ok';
+      const cronBad = await fetch(`${baseUrl}/api/push/cron/daily-milestones`, {
+        method: 'POST',
+        headers: { 'x-cron-secret': 'wrong_secret' },
+      });
+      assert.equal(cronBad.status, 401);
+    } finally {
+      if (prevCron === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = prevCron;
+    }
   } finally {
     process.env.NODE_ENV = prevEnv;
     await new Promise((resolve) => server.close(resolve));

@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import ChatMessage from '../models/ChatMessage.js';
 import { getAccessSecret } from '../config/authConfig.js';
 import { getUserFamilyIds, verifyConversationAccess } from '../services/chatAuthService.js';
+import { checkUserFamilyPermission } from '../middleware/checkRole.js';
 import logger from '../utils/logger.js';
 
 let ioInstance = null;
@@ -23,6 +24,19 @@ export function isUserOnline(userId) {
 
 export function getOnlineUserIds() {
   return Array.from(userSockets.keys());
+}
+
+/**
+ * Emits a live tree sync event to everyone actively viewing `family:${familyId}`.
+ */
+export function emitTreeUpdated(familyId, actorUserId = null, summary = 'Family tree updated') {
+  if (!ioInstance || !familyId) return;
+  ioInstance.to(`family:${familyId.toString()}`).emit('tree:updated', {
+    familyId: familyId.toString(),
+    actorUserId: actorUserId ? actorUserId.toString() : null,
+    summary,
+    timestamp: new Date().toISOString(),
+  });
 }
 
 /**
@@ -122,6 +136,16 @@ export function initChatSocket(httpServer, allowedOrigins = []) {
     if (wasOffline) {
       emitPresenceToUserFamilies(uid, true, null);
     }
+
+    // Allow client to join newly created/joined family rooms dynamically
+    socket.on('family:subscribe', async ({ familyId } = {}) => {
+      try {
+        const perm = await checkUserFamilyPermission(uid, familyId, ['owner', 'editor', 'viewer']);
+        if (perm.allowed) {
+          socket.join(`family:${familyId.toString()}`);
+        }
+      } catch {}
+    });
 
     // Join specific conversation room (verified against MongoDB permissions)
     socket.on('chat:join', async ({ conversationId } = {}, ack) => {

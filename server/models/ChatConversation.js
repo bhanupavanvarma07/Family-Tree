@@ -49,6 +49,16 @@ const chatConversationSchema = new mongoose.Schema(
       ref: 'User',
       default: null,
     },
+    announcementsOnly: {
+      type: Boolean,
+      default: false,
+    },
+    mutedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
   },
   { timestamps: true }
 );

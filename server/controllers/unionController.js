@@ -4,6 +4,7 @@ import FamilyMember from '../models/FamilyMember.js';
 import Relationship from '../models/Relationship.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { sanitizeString } from '../utils/sanitizer.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
 
 // POST /api/unions
 export async function createUnion(req, res, next) {
@@ -69,6 +70,8 @@ export async function createUnion(req, res, next) {
       });
     } catch (e) {}
 
+    emitTreeUpdated(familyId, req.user._id, `${req.user.name} linked ${p1.firstName} & ${p2.firstName}`);
+
     res.status(201).json({
       success: true,
       union,
@@ -112,6 +115,8 @@ export async function updateUnion(req, res, next) {
         summary: `Updated union record (${union.status})`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(union.familyId, req.user._id, `${req.user.name} updated a couple union`);
 
     res.json({
       success: true,
@@ -158,6 +163,8 @@ export async function deleteUnion(req, res, next) {
         summary: `Unlinked couple union record`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(union.familyId, req.user._id, `${req.user.name} unlinked a couple union`);
 
     res.json({
       success: true,

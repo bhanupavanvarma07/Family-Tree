@@ -103,3 +103,18 @@ export const joinFamilyLimiter = rateLimit({
     message: 'Too many join attempts. Please double-check your Family ID and try again shortly.',
   },
 });
+
+/**
+ * Chat Messaging Burst Rate Limiter
+ * Guards against automated chat/notification spam: 60 messages per minute.
+ */
+export const chatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'You are sending messages too quickly. Please pause a moment.',
+  },
+});

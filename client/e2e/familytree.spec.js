@@ -139,6 +139,20 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       await viewerContext.close();
     }
 
+    // 6b. Owner opens WhatsApp-style Family Chat, sends a message & closes cleanly
+    await page.reload();
+    await expect(page.getByText('Live DB')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Family Chat' }).click();
+    const chatDialog = page.getByRole('dialog', { name: 'Family Messaging' });
+    await expect(chatDialog).toBeVisible({ timeout: 10_000 });
+    await chatDialog.locator('aside button', { hasText: /Chat/i }).first().click();
+    const chatBox = page.getByPlaceholder('Type a message (@ to tag)...');
+    await expect(chatBox).toBeVisible({ timeout: 10_000 });
+    await chatBox.fill('Hello from E2E!');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByText('Hello from E2E!')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Close messenger' }).click();
+
     // 7. Owner Logout & Log Back In cleanly
     await page.reload();
     await expect(page.getByText('Live DB')).toBeVisible({ timeout: 15_000 });

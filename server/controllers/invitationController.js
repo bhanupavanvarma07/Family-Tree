@@ -5,6 +5,9 @@ import FamilyMembership from '../models/FamilyMembership.js';
 import FamilyMember from '../models/FamilyMember.js';
 import Family from '../models/Family.js';
 import ActivityLog from '../models/ActivityLog.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
+import { getFamilyAdminIds } from '../services/chatAuthService.js';
+import { sendPushToUsers } from '../services/pushService.js';
 
 // POST /api/invitations
 export async function sendInvitation(req, res, next) {
@@ -207,6 +210,23 @@ export async function acceptInvitation(req, res, next) {
     } catch (logErr) {
       console.warn('Could not write activity log for invitation accept:', logErr);
     }
+
+    emitTreeUpdated(invitation.familyId, req.user._id, `${req.user.name} joined the family tree`);
+
+    getFamilyAdminIds(invitation.familyId, { includeEditors: false })
+      .then((ownerIds) => {
+        const recipients = ownerIds.filter((id) => id !== req.user._id.toString());
+        if (recipients.length > 0) {
+          return sendPushToUsers(recipients, {
+            title: 'Invitation Accepted!',
+            body: `${req.user.name} accepted their invitation and joined as ${invitation.role}.`,
+            tag: `invite-accepted-${invitation._id}`,
+            url: '/tree',
+            familyId: invitation.familyId.toString(),
+          });
+        }
+      })
+      .catch(() => {});
 
     res.json({
       success: true,

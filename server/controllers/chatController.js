@@ -13,6 +13,7 @@ import {
 } from '../services/chatAuthService.js';
 import { getIO, isUserOnline, isUserViewingConversation } from '../socket/chatSocket.js';
 import { sendPushToUsers } from '../services/pushService.js';
+import { deleteFromCloudinaryByUrl } from '../config/cloudinary.js';
 
 const SAFE_TEXT_MAX = 4000;
 
@@ -176,6 +177,8 @@ export async function getConversations(req, res, next) {
       lastMessageText: groupConv.lastMessageText,
       lastMessageType: groupConv.lastMessageType,
       lastMessageSenderId: groupConv.lastMessageSenderId,
+      announcementsOnly: Boolean(groupConv.announcementsOnly),
+      isMuted: (groupConv.mutedBy || []).some((m) => m.toString() === uidStr),
       unreadCount: unreadMap.get(groupConv._id.toString()) || 0,
     };
 
@@ -189,6 +192,7 @@ export async function getConversations(req, res, next) {
           lastMessageText: dm?.lastMessageText || '',
           lastMessageType: dm?.lastMessageType || '',
           lastMessageSenderId: dm?.lastMessageSenderId || null,
+          isMuted: (dm?.mutedBy || []).some((m) => m.toString() === uidStr),
           unreadCount: dm ? unreadMap.get(dm._id.toString()) || 0 : 0,
         };
       })
@@ -379,6 +383,17 @@ export async function sendMessage(req, res, next) {
       return res.status(403).json({ success: false, message: 'Forbidden: cannot send to this conversation.' });
     }
 
+    if (
+      access.conversation.type === 'family' &&
+      access.conversation.announcementsOnly &&
+      !['owner', 'editor'].includes(access.role)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Family Owners or Editors can send messages while Announcements-Only mode is enabled.',
+      });
+    }
+
     const cleanType = ['text', 'image', 'audio'].includes(type) ? type : 'text';
     const cleanText = typeof text === 'string' ? text.trim().slice(0, SAFE_TEXT_MAX) : '';
 
@@ -467,8 +482,11 @@ export async function sendMessage(req, res, next) {
       });
     }
 
-    // Background Web Push for recipients not currently focused in this chat room
-    const pushTargets = recipientIds.filter((pid) => !isUserViewingConversation(pid, id));
+    // Background Web Push for recipients not currently focused in this chat room & not muted
+    const mutedSet = new Set((access.conversation.mutedBy || []).map((x) => x.toString()));
+    const pushTargets = recipientIds.filter(
+      (pid) => !mutedSet.has(pid) && !isUserViewingConversation(pid, id)
+    );
     if (pushTargets.length > 0) {
       let pushTitle = req.user.name || 'Family Message';
       if (access.conversation.type === 'family' && access.conversation.familyId) {
@@ -637,11 +655,16 @@ export async function deleteMessage(req, res, next) {
       });
     }
 
+    const oldMediaUrl = msg.mediaUrl;
     msg.deletedForEveryone = true;
     msg.text = '';
     msg.mediaUrl = '';
     msg.reactions = [];
     await msg.save();
+
+    if (oldMediaUrl) {
+      deleteFromCloudinaryByUrl(oldMediaUrl).catch(() => {});
+    }
 
     if (access.conversation.pinnedMessageId?.toString() === id) {
       await ChatConversation.findByIdAndUpdate(msg.conversationId, { pinnedMessageId: null });
@@ -788,6 +811,221 @@ export async function togglePinMessage(req, res, next) {
     }
 
     return res.json({ success: true, pinnedMessage });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/chat/messages/:id/star
+ * Toggles personal star bookmark on a message.
+ */
+export async function toggleStarMessage(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const uidStr = uid.toString();
+    const { id } = req.params;
+
+    const msg = await ChatMessage.findById(id);
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found.' });
+    }
+
+    const access = await verifyConversationAccess(uid, msg.conversationId);
+    if (!access.allowed) {
+      return res.status(403).json({ success: false, message: 'Forbidden.' });
+    }
+
+    const idx = (msg.starredBy || []).findIndex((u) => u.toString() === uidStr);
+    if (idx >= 0) {
+      msg.starredBy.splice(idx, 1);
+    } else {
+      msg.starredBy.push(uid);
+    }
+    await msg.save();
+
+    const populated = await ChatMessage.findById(msg._id).populate('senderId', 'name avatarUrl').lean();
+    return res.json({ success: true, message: formatMessageDoc(populated) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/chat/messages/:id/forward
+ * Forwards an authorized message to another authorized family/DM conversation.
+ */
+export async function forwardMessage(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const uidStr = uid.toString();
+    const { id } = req.params;
+    const { targetConversationId } = req.body || {};
+
+    if (!targetConversationId || !mongoose.Types.ObjectId.isValid(targetConversationId)) {
+      return res.status(400).json({ success: false, message: 'A valid target conversation ID is required.' });
+    }
+
+    const sourceMsg = await ChatMessage.findById(id);
+    if (!sourceMsg || sourceMsg.deletedForEveryone) {
+      return res.status(404).json({ success: false, message: 'Source message not found.' });
+    }
+
+    const [srcAccess, dstAccess] = await Promise.all([
+      verifyConversationAccess(uid, sourceMsg.conversationId),
+      verifyConversationAccess(uid, targetConversationId),
+    ]);
+
+    if (!srcAccess.allowed || !dstAccess.allowed) {
+      return res.status(403).json({ success: false, message: 'Forbidden: access denied to source or target conversation.' });
+    }
+
+    if (
+      dstAccess.conversation.type === 'family' &&
+      dstAccess.conversation.announcementsOnly &&
+      !['owner', 'editor'].includes(dstAccess.role)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Target family chat is currently restricted to Announcements-Only.',
+      });
+    }
+
+    const recipientIds = dstAccess.participantIds.filter((pid) => pid !== uidStr);
+    const onlineRecipients = recipientIds.filter((pid) => isUserOnline(pid));
+    const readingRecipients = recipientIds.filter((pid) => isUserViewingConversation(pid, targetConversationId));
+
+    const fwd = await ChatMessage.create({
+      conversationId: targetConversationId,
+      familyId: dstAccess.conversation.familyId || null,
+      senderId: uid,
+      type: sourceMsg.type === 'system' ? 'text' : sourceMsg.type,
+      text: sourceMsg.text || '',
+      mediaUrl: sourceMsg.mediaUrl || '',
+      mediaDurationSec: sourceMsg.mediaDurationSec || 0,
+      forwarded: true,
+      deliveredTo: [...new Set([uidStr, ...onlineRecipients, ...readingRecipients])],
+      readBy: [...new Set([uidStr, ...readingRecipients])],
+    });
+
+    const preview = getPreviewLabel(fwd.type, fwd.text).slice(0, 240);
+    await ChatConversation.findByIdAndUpdate(targetConversationId, {
+      lastMessageAt: fwd.createdAt,
+      lastMessageText: preview,
+      lastMessageType: fwd.type,
+      lastMessageSenderId: uid,
+    });
+
+    const populated = await ChatMessage.findById(fwd._id).populate('senderId', 'name avatarUrl').lean();
+    const formatted = formatMessageDoc(populated);
+
+    const io = getIO();
+    if (io) {
+      io.to(`conv:${targetConversationId}`).emit('chat:new_message', {
+        conversationId: targetConversationId,
+        message: formatted,
+      });
+      recipientIds.forEach((pid) => {
+        io.to(`user:${pid}`).emit('chat:unread_bump', {
+          conversationId: targetConversationId,
+          familyId: dstAccess.conversation.familyId ? dstAccess.conversation.familyId.toString() : null,
+          senderId: uidStr,
+          senderName: req.user.name,
+          preview: `↪ ${preview}`,
+          type: fwd.type,
+          message: formatted,
+        });
+      });
+    }
+
+    const mutedSet = new Set((dstAccess.conversation.mutedBy || []).map((x) => x.toString()));
+    const pushTargets = recipientIds.filter(
+      (pid) => !mutedSet.has(pid) && !isUserViewingConversation(pid, targetConversationId)
+    );
+    if (pushTargets.length > 0) {
+      sendPushToUsers(pushTargets, {
+        title: req.user.name || 'Forwarded Family Message',
+        body: `↪ ${preview}`,
+        tag: `conv-${targetConversationId}`,
+        url: `/tree?chat=${encodeURIComponent(targetConversationId)}`,
+        conversationId: targetConversationId,
+      }).catch(() => {});
+    }
+
+    return res.status(201).json({ success: true, message: formatted });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/chat/conversations/:id/mute
+ */
+export async function toggleMuteConversation(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const uidStr = uid.toString();
+    const { id } = req.params;
+
+    const access = await verifyConversationAccess(uid, id);
+    if (!access.allowed || !access.conversation) {
+      return res.status(access.conversation ? 403 : 404).json({ success: false, message: 'Conversation unavailable.' });
+    }
+
+    const conv = access.conversation;
+    const idx = (conv.mutedBy || []).findIndex((x) => x.toString() === uidStr);
+    let isMuted = false;
+    if (idx >= 0) {
+      conv.mutedBy.splice(idx, 1);
+      isMuted = false;
+    } else {
+      conv.mutedBy.push(uid);
+      isMuted = true;
+    }
+    await conv.save();
+
+    return res.json({ success: true, isMuted });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/chat/conversations/:id/settings
+ * Owner-only settings (e.g., toggle announcementsOnly for Family Group Chat).
+ */
+export async function updateConversationSettings(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const { id } = req.params;
+
+    const access = await verifyConversationAccess(uid, id);
+    if (!access.allowed || !access.conversation) {
+      return res.status(access.conversation ? 403 : 404).json({ success: false, message: 'Conversation unavailable.' });
+    }
+
+    if (access.conversation.type !== 'family' || access.role !== 'owner') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the Family Owner can change group messaging settings.',
+      });
+    }
+
+    access.conversation.announcementsOnly = Boolean(req.body?.announcementsOnly);
+    await access.conversation.save();
+
+    const io = getIO();
+    if (io) {
+      io.to(`conv:${id}`).emit('chat:settings_updated', {
+        conversationId: id,
+        announcementsOnly: access.conversation.announcementsOnly,
+      });
+    }
+
+    return res.json({
+      success: true,
+      announcementsOnly: access.conversation.announcementsOnly,
+    });
   } catch (error) {
     next(error);
   }

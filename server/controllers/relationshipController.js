@@ -3,6 +3,7 @@ import FamilyUnion from '../models/FamilyUnion.js';
 import FamilyMember from '../models/FamilyMember.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { validateAncestryCycle } from '../validators/cycleValidator.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
 
 // POST /api/relationships
 export async function addRelationship(req, res, next) {
@@ -96,6 +97,8 @@ export async function addRelationship(req, res, next) {
       });
     } catch (e) {}
 
+    emitTreeUpdated(familyId, req.user._id, `${req.user.name} linked ${child.firstName}`);
+
     res.status(201).json({
       success: true,
       relationship,
@@ -123,6 +126,8 @@ export async function deleteRelationship(req, res, next) {
         summary: `Removed parent-child relationship link`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(rel.familyId, req.user._id, `${req.user.name} updated relationships`);
 
     res.json({
       success: true,

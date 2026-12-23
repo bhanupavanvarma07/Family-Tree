@@ -111,6 +111,16 @@ const chatMessageSchema = new mongoose.Schema(
         ref: 'User',
       },
     ],
+    starredBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    forwarded: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

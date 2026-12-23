@@ -4,6 +4,9 @@ import FamilyMember from '../models/FamilyMember.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { checkUserFamilyPermission } from '../middleware/checkRole.js';
 import { sanitizeString } from '../utils/sanitizer.js';
+import { emitTreeUpdated } from '../socket/chatSocket.js';
+import { getFamilyAdminIds } from '../services/chatAuthService.js';
+import { sendPushToUsers } from '../services/pushService.js';
 
 const ALLOWED_SUGGESTION_FIELDS = [
   'firstName',
@@ -71,6 +74,21 @@ export async function createSuggestion(req, res, next) {
     const populated = await EditSuggestion.findById(suggestion._id)
       .populate('suggestedBy', 'name email avatarUrl')
       .populate('memberId', 'firstName lastName profileImage');
+
+    getFamilyAdminIds(familyId, { includeEditors: true })
+      .then((adminIds) => {
+        const recipients = adminIds.filter((id) => id !== req.user._id.toString());
+        if (recipients.length > 0) {
+          return sendPushToUsers(recipients, {
+            title: 'New Edit Suggestion',
+            body: `${req.user.name} suggested an edit for ${member.firstName} ${member.lastName || ''}`.trim(),
+            tag: `suggestion-${suggestion._id}`,
+            url: '/tree',
+            familyId: familyId.toString(),
+          });
+        }
+      })
+      .catch(() => {});
 
     res.status(201).json({
       success: true,
@@ -155,6 +173,8 @@ export async function approveSuggestion(req, res, next) {
         summary: `Approved edit suggestion for ${member.firstName} ${member.lastName}`,
       });
     } catch (e) {}
+
+    emitTreeUpdated(suggestion.familyId, req.user._id, `${req.user.name} approved an edit for ${member.firstName}`);
 
     res.json({
       success: true,

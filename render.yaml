@@ -35,3 +35,5 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         value: mailto:admin@familytree.app
+      - key: CRON_SECRET
+        generateValue: true

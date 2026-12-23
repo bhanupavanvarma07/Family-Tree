@@ -4,10 +4,14 @@ import {
   subscribePush,
   unsubscribePush,
   sendTestPush,
+  runDailyMilestonesPush,
 } from '../controllers/pushController.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
+
+// Cron endpoint authenticated via shared x-cron-secret header (timing-safe)
+router.post('/cron/daily-milestones', runDailyMilestonesPush);
 
 router.use(requireAuth);
 

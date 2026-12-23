@@ -50,7 +50,9 @@ async function parseSafeResponse(response) {
     const isHtml = /^\s*</.test(rawText);
     return {
       message: isHtml
-        ? `Server returned HTTP ${response.status}. Please wait a moment and try again.`
+        ? response.status === 404
+          ? 'Requested endpoint not found (404). Make sure the backend API is deployed and up to date.'
+          : `Server returned HTTP ${response.status}. Please wait a moment and try again.`
         : rawText.slice(0, 200),
     };
   }
@@ -341,6 +343,24 @@ export const chatAPI = {
     apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/pin`, {
       method: 'POST',
       body: JSON.stringify({ messageId }),
+    }),
+  toggleStarMessage: (messageId) =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}/star`, {
+      method: 'POST',
+    }),
+  forwardMessage: (messageId, targetConversationId) =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}/forward`, {
+      method: 'POST',
+      body: JSON.stringify({ targetConversationId }),
+    }),
+  toggleMuteConversation: (conversationId) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/mute`, {
+      method: 'POST',
+    }),
+  updateConversationSettings: (conversationId, settings) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/settings`, {
+      method: 'POST',
+      body: JSON.stringify(settings),
     }),
 };
 

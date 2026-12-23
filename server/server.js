@@ -185,6 +185,14 @@ app.use('/api/suggestions', suggestionRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/push', pushRoutes);
 
+// Ensure unknown /api/* routes return structured JSON 404 (never raw HTML)
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
 // Serve static client assets in production if client/dist exists (supports all-in-one fullstack deployment)
 const clientDistPath = path.join(__dirname, '../client/dist');
 if (fs.existsSync(clientDistPath)) {

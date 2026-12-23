@@ -43,6 +43,28 @@ export async function getFamilyParticipantIds(familyId) {
 }
 
 /**
+ * Returns active owner/editor user IDs (or owners only) for targeted admin notifications.
+ */
+export async function getFamilyAdminIds(familyId, { includeEditors = true } = {}) {
+  if (!familyId || !mongoose.Types.ObjectId.isValid(familyId)) return [];
+
+  const roles = includeEditors ? ['owner', 'editor'] : ['owner'];
+  const [family, memberships] = await Promise.all([
+    Family.findById(familyId).select('createdBy').lean(),
+    FamilyMembership.find({ familyId, status: 'active', role: { $in: roles } }).select('userId').lean(),
+  ]);
+
+  if (!family) return [];
+
+  const set = new Set();
+  if (family.createdBy) set.add(family.createdBy.toString());
+  memberships.forEach((m) => {
+    if (m.userId) set.add(m.userId.toString());
+  });
+  return Array.from(set);
+}
+
+/**
  * Verifies whether two users share at least one active family tree (prevents random-ID DM IDOR).
  */
 export async function doUsersShareFamily(userIdA, userIdB) {

@@ -20,6 +20,7 @@ import {
   Clock,
   Send,
   Check,
+  MessageCircle,
 } from 'lucide-react';
 import { formatGenDate, formatLifespan, formatChildOrder } from '../../utils/utils.js';
 
@@ -39,6 +40,7 @@ export default function ProfileDrawer({
   onSoftDeleteMember,
   onFindRelationship,
   onSuggestEdit,
+  onMessageMember,
   canEdit = true,
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -712,6 +714,20 @@ export default function ProfileDrawer({
               <span>Relation</span>
             </button>
           )}
+          {member.userId &&
+            onMessageMember &&
+            member.userId.toString() !== (currentUserId || '').toString() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMessageMember(member.userId.toString());
+                  onClose?.();
+                }}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> Message
+              </button>
+            )}
           {!canEdit && onSuggestEdit && !isPrivacyActive && (
             <button
               onClick={handleOpenSuggestForm}

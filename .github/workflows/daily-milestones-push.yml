@@ -1,0 +1,25 @@
+name: Daily Family Milestones Web Push
+
+on:
+  schedule:
+    # Runs once daily at 03:30 UTC (09:00 AM IST)
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-daily-milestones:
+    name: Trigger Birthday & Anniversary Push Notifications
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Backend Daily Milestones Cron Endpoint
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$API_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Skipping daily push trigger: API_BASE_URL or CRON_SECRET repository secret not set."
+            exit 0
+          fi
+          curl -fsS -X POST "${API_BASE_URL%/}/api/push/cron/daily-milestones" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json"
