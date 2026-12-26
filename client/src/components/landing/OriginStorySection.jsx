@@ -5,7 +5,7 @@ import Ferrofluid from '../ferrofluid/Ferrofluid.jsx';
 
 export default function OriginStorySection() {
   return (
-    <section className="relative py-16 sm:py-24 px-2 sm:px-4 lg:px-6 bg-amber-50/40 dark:bg-[#07090e] overflow-hidden border-t border-b border-amber-500/15 w-full transition-colors duration-300">
+    <section className="relative py-20 sm:py-28 px-2 sm:px-4 lg:px-6 bg-amber-50/40 dark:bg-[#07090e] overflow-hidden border-t border-b border-amber-500/15 w-full transition-colors duration-300">
       {/* 3D Ferrofluid Magnetic Fluid Interactive Background */}
       <div className="absolute inset-0 w-full h-full overflow-hidden z-0">
         <Ferrofluid
@@ -31,7 +31,7 @@ export default function OriginStorySection() {
       <div className="w-full max-w-[98vw] 2xl:max-w-[1600px] mx-auto relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 px-4">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-slate-900 dark:text-white tracking-tight drop-shadow-md">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold leading-[1.15] tracking-[-0.03em] text-slate-900 dark:text-white drop-shadow-md">
             Every Family Has Roots,{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-600 dark:from-amber-300 dark:via-yellow-400 dark:to-amber-500">
               Every Branch Has a Story

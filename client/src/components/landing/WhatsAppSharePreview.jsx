@@ -1,21 +1,99 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Share2,
+  Send,
+  ShieldCheck,
+  Sparkles,
   Copy,
   Check,
-  ShieldCheck,
   Lock,
-  HeartHandshake,
-  CheckCircle2,
-  Phone,
-  Video,
-  MoreVertical,
-  KeyRound,
+  Eye,
+  Users,
+  Crown,
+  Pencil,
+  ArrowRight,
+  Cloud,
 } from 'lucide-react';
 
+const STAGES = [
+  {
+    id: 'share',
+    num: '01',
+    label: 'WhatsApp Invite',
+    color: 'from-emerald-500 to-teal-500',
+  },
+  {
+    id: 'roles',
+    num: '02',
+    label: 'Role & Privacy',
+    color: 'from-amber-500 to-orange-500',
+  },
+  {
+    id: 'sync',
+    num: '03',
+    label: 'Instant Sync',
+    color: 'from-sky-500 to-indigo-500',
+  },
+];
+
+const ROLES = [
+  {
+    id: 'owner',
+    label: 'Owner',
+    desc: 'Full tree control & invites',
+    icon: Crown,
+    badgeClass:
+      'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35',
+    iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-white',
+  },
+  {
+    id: 'editor',
+    label: 'Editor',
+    desc: 'Add relatives & upload photos',
+    icon: Pencil,
+    badgeClass:
+      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35',
+    iconBg: 'bg-gradient-to-br from-emerald-400 to-teal-600 text-white',
+  },
+  {
+    id: 'viewer',
+    label: 'View-Only',
+    desc: 'Read tree • Living dates hidden',
+    icon: Eye,
+    badgeClass:
+      'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+    iconBg: 'bg-gradient-to-br from-sky-400 to-indigo-600 text-white',
+  },
+];
+
+const CITIES = [
+  { name: 'Uncle Ramesh', city: 'Hyderabad', initials: 'UR', tint: 'from-amber-400 to-orange-500' },
+  { name: 'Aunt Anusha', city: 'California', initials: 'AA', tint: 'from-emerald-400 to-teal-500' },
+  { name: 'Cousin Karthik', city: 'Bengaluru', initials: 'CK', tint: 'from-sky-400 to-indigo-500' },
+];
+
 export default function WhatsAppSharePreview() {
+  const [activeStage, setActiveStage] = useState(0);
+  const [activeRole, setActiveRole] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [paused, setPaused] = useState(false);
+
+  // Auto-cycle main stage cleanly
+  useEffect(() => {
+    if (paused) return undefined;
+    const id = setInterval(() => {
+      setActiveStage((s) => (s + 1) % STAGES.length);
+    }, 4200);
+    return () => clearInterval(id);
+  }, [paused]);
+
+  // Auto-cycle role cards smoothly
+  useEffect(() => {
+    const id = setInterval(() => {
+      setActiveRole((r) => (r + 1) % ROLES.length);
+    }, 2200);
+    return () => clearInterval(id);
+  }, []);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText('BHANU-8210');
@@ -23,251 +101,312 @@ export default function WhatsAppSharePreview() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const stage = STAGES[activeStage];
+
   return (
     <section className="relative py-20 sm:py-28 px-4 bg-slate-50 dark:bg-[#07090e] border-t border-amber-500/10 overflow-hidden transition-colors duration-500">
-      {/* 4. Transmission Waves Background & Grid Atmosphere */}
+      {/* Minimal Moving Ambient Orbs Background */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {/* Subtle geometric dot grid for tactile depth in light & dark */}
         <div
-          className="absolute inset-0 opacity-[0.035] dark:opacity-[0.06]"
+          className="absolute inset-0 opacity-[0.03] dark:opacity-[0.055]"
           style={{
             backgroundImage: `radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)`,
-            backgroundSize: '32px 32px',
+            backgroundSize: '30px 30px',
           }}
         />
-
-        {/* Global Transmission Vector Wave Arcs */}
-        <svg
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[1400px] h-[900px] opacity-[0.08] dark:opacity-[0.18]"
-          viewBox="0 0 1400 900"
-          fill="none"
-        >
-          {/* Concentric broadcast signal orbits */}
-          <circle cx="700" cy="450" r="180" stroke="#10b981" strokeWidth="1" strokeDasharray="4 6" />
-          <circle cx="700" cy="450" r="300" stroke="#10b981" strokeWidth="1" strokeDasharray="6 8" />
-          <circle cx="700" cy="450" r="440" stroke="#10b981" strokeWidth="1.2" strokeDasharray="8 10" />
-          <circle cx="700" cy="450" r="600" stroke="#14b8a6" strokeWidth="1.5" strokeDasharray="10 14" />
-          <circle cx="700" cy="450" r="780" stroke="#059669" strokeWidth="1.5" strokeDasharray="12 18" />
-
-          {/* Cross-axial signal beams */}
-          <line x1="100" y1="450" x2="1300" y2="450" stroke="#10b981" strokeWidth="0.75" strokeDasharray="4 8" opacity="0.6" />
-          <line x1="700" y1="50" x2="700" y2="850" stroke="#10b981" strokeWidth="0.75" strokeDasharray="4 8" opacity="0.6" />
-          <line x1="280" y1="180" x2="1120" y2="720" stroke="#10b981" strokeWidth="0.5" strokeDasharray="3 6" opacity="0.4" />
-          <line x1="280" y1="720" x2="1120" y2="180" stroke="#10b981" strokeWidth="0.5" strokeDasharray="3 6" opacity="0.4" />
-        </svg>
-
-        {/* Background ambient lighting */}
-        <div className="absolute top-1/4 right-0 w-[600px] h-[500px] bg-emerald-500/10 dark:bg-emerald-500/15 blur-[150px]" />
-        <div className="absolute bottom-10 left-10 w-[500px] h-[400px] bg-amber-500/10 dark:bg-amber-500/15 blur-[140px]" />
-        <div className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[450px] h-[450px] bg-teal-500/10 blur-[130px]" />
+        <motion.div
+          animate={{ x: [-40, 40, -40], y: [-20, 20, -20] }}
+          transition={{ repeat: Infinity, duration: 14, ease: 'easeInOut' }}
+          className="absolute top-1/3 left-1/4 w-[420px] h-[420px] rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 blur-[130px]"
+        />
+        <motion.div
+          animate={{ x: [40, -40, 40], y: [20, -20, 20] }}
+          transition={{ repeat: Infinity, duration: 16, ease: 'easeInOut' }}
+          className="absolute bottom-1/4 right-1/4 w-[380px] h-[380px] rounded-full bg-amber-500/10 dark:bg-amber-500/15 blur-[130px]"
+        />
       </div>
 
-      <div className="max-w-6xl mx-auto relative z-10">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-slate-900 dark:text-white tracking-tight">
+      <div className="max-w-5xl mx-auto relative z-10">
+        {/* Clean Section Title */}
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold leading-[1.15] tracking-[-0.03em] text-slate-900 dark:text-white">
             Share with Relatives in{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-600 dark:from-emerald-300 dark:via-teal-400 dark:to-amber-300">
               One WhatsApp Click
             </span>
           </h2>
-          <p className="mt-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
-            No complicated passwords or confusing software for elders. Relatives anywhere in the world join your active family tree using a simple Family ID.
-          </p>
         </div>
 
-        {/* Dual Grid: WhatsApp Mockup on Left + Privacy Shield on Right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Left Column: Realistic WhatsApp Chat Mockup with Radial Wave Pulse (7 Cols) */}
-          <div className="lg:col-span-7 relative">
-            {/* Transmission Radial Wave Pulse Emitter behind Phone Mockup */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full flex items-center justify-center pointer-events-none">
-              {[0, 1, 2, 3].map((ringIdx) => (
-                <motion.div
-                  key={ringIdx}
-                  animate={{
-                    scale: [0.75, 2.25],
-                    opacity: [0.45, 0],
-                  }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: 4.8,
-                    delay: ringIdx * 1.2,
-                    ease: 'easeOut',
-                  }}
-                  className="absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full border border-emerald-500/35 dark:border-emerald-400/40 pointer-events-none"
-                  style={{
-                    boxShadow: '0 0 30px rgba(16, 185, 129, 0.12)',
-                  }}
-                />
-              ))}
-
-              {/* Secondary fast pulse ring */}
-              <motion.div
-                animate={{
-                  scale: [0.9, 1.6],
-                  opacity: [0.3, 0],
-                }}
-                transition={{
-                  repeat: Infinity,
-                  duration: 2.4,
-                  ease: 'easeOut',
-                }}
-                className="absolute w-60 h-60 sm:w-80 sm:h-80 rounded-full border-2 border-teal-400/30 dark:border-teal-300/35 pointer-events-none"
-              />
-            </div>
-
-            <div className="relative z-10 w-full max-w-lg mx-auto rounded-3xl bg-[#0b141a] border border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.8)] overflow-hidden">
-              {/* WhatsApp Chat Header */}
-              <div className="px-4 py-3 bg-[#202c33] border-b border-white/5 flex items-center justify-between text-white">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 text-slate-950 font-black text-lg flex items-center justify-center shrink-0">
-                    🌳
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-bold text-xs sm:text-sm text-white truncate">
-                      The Raju Family Dynasty
-                    </h4>
-                    <p className="text-[10px] text-slate-400 truncate">
-                      Uncle Ramesh, Aunt Anusha, You + 39 others
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 text-slate-300">
-                  <Video className="w-4 h-4 cursor-pointer hover:text-white" />
-                  <Phone className="w-4 h-4 cursor-pointer hover:text-white" />
-                  <MoreVertical className="w-4 h-4 cursor-pointer hover:text-white" />
-                </div>
-              </div>
-
-              {/* Chat Message Thread */}
-              <div className="p-4 sm:p-5 space-y-4 bg-[#0b141a] bg-opacity-95 text-xs">
-                {/* 1. Uncle Message */}
-                <div className="flex flex-col items-start max-w-[85%]">
-                  <div className="bg-[#202c33] rounded-2xl rounded-tl-none p-3 shadow text-slate-200">
-                    <p className="text-[11px] font-bold text-amber-400 mb-1">Uncle Ramesh (Hyderabad)</p>
-                    <p className="text-xs leading-relaxed">
-                      Beta Bhanu, I found Grandfather's 1948 village registry and vintage photo! Where can I add it?
-                    </p>
-                    <span className="text-[9px] text-slate-400 text-right block mt-1">10:14 AM</span>
-                  </div>
-                </div>
-
-                {/* 2. User Reply with F@milyTree Card */}
-                <div className="flex flex-col items-end max-w-[92%] ml-auto">
-                  <div className="bg-[#005c4b] rounded-2xl rounded-tr-none p-3 shadow text-white">
-                    <p className="text-xs mb-2">
-                      Uncle! I mapped our whole tree on F@milyTree. Just click below:
-                    </p>
-
-                    {/* Rich Link Card inside WhatsApp */}
-                    <div className="rounded-xl bg-[#025144] p-3 border border-emerald-400/30 text-left">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <span className="text-base">🌳</span>
-                        <span className="font-bold text-xs text-amber-300 font-mono">
-                          F@milyTree • Raju Heritage
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-200 leading-snug mb-2">
-                        5 Generations • 42 Relatives • Role-Based Collaboration
-                      </p>
-                      <div className="flex items-center justify-between pt-2 border-t border-emerald-500/30">
-                        <span className="text-[10px] font-mono font-bold text-amber-200">
-                          ?join=BHANU-8210
-                        </span>
-                        <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-0.5">
-                          1-Tap Join ➔
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-1 text-[9px] text-emerald-200 mt-1">
-                      <span>10:15 AM</span>
-                      <span>✓✓</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Aunt Message: Real-Time Sync Celebration */}
-                <div className="flex flex-col items-start max-w-[85%]">
-                  <div className="bg-[#202c33] rounded-2xl rounded-tl-none p-3 shadow text-slate-200">
-                    <p className="text-[11px] font-bold text-pink-400 mb-1">Aunt Anusha (California)</p>
-                    <p className="text-xs leading-relaxed">
-                      Just joined from my phone! It didn't ask for any password. Added our baby's birthday and it updated on everyone's screens instantly! ✨
-                    </p>
-                    <span className="text-[9px] text-slate-400 text-right block mt-1">10:17 AM</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Chat Footer with Copy Code Trigger */}
-              <div className="px-4 py-3 bg-[#202c33] border-t border-white/5 flex items-center justify-between">
-                <span className="text-[11px] text-slate-300 font-mono">
-                  Your Code: <strong className="text-amber-300">BHANU-8210</strong>
-                </span>
+        {/* Simple Unified Interactive Glass Hub */}
+        <div
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          className="relative rounded-[32px] p-5 sm:p-8 md:p-10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/90 dark:border-white/10 shadow-[0_25px_70px_-15px_rgba(15,23,42,0.1)] dark:shadow-[0_30px_80px_-15px_rgba(0,0,0,0.8)] overflow-hidden"
+        >
+          {/* 1. Moving Pill Stage Switcher */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-8 sm:mb-10">
+            {STAGES.map((s, idx) => {
+              const isCurrent = idx === activeStage;
+              return (
                 <button
-                  onClick={handleCopyCode}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 transition-all cursor-pointer"
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveStage(idx)}
+                  className={`relative px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    isCurrent
+                      ? 'text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100/80 dark:bg-white/5'
+                  }`}
                 >
-                  {copied ? <Check className="w-3 h-3 text-slate-950" /> : <Copy className="w-3 h-3" />}
-                  <span>{copied ? 'Copied!' : 'Copy Code'}</span>
+                  {isCurrent && (
+                    <motion.span
+                      layoutId="whatsapp-hub-pill"
+                      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                      className={`absolute inset-0 rounded-full bg-gradient-to-r ${s.color} shadow-lg`}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    <span className="opacity-80 font-mono text-[11px]">{s.num}</span>
+                    <span>{s.label}</span>
+                  </span>
                 </button>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
-          {/* Right Column: Family Privacy & Security Trust Shield (5 Cols) */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* Card 1: Living Relative Privacy */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 hover:border-amber-500/40 transition-colors shadow-md dark:shadow-lg">
-              <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-400/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white mb-1">
-                    Privacy Shield &amp; View-Only Roles
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Protect living relatives&apos; private dates and locations while giving guests clean View-Only access and trusted kin Owner or Editor roles.
+          {/* 2. Center Morphing Visual Stage */}
+          <div className="min-h-[270px] sm:min-h-[290px] flex items-center justify-center">
+            <AnimatePresence mode="wait">
+              {/* STAGE 1: Moving Link Beam ➔ Relative Cities */}
+              {stage.id === 'share' && (
+                <motion.div
+                  key="stage-share"
+                  initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -18, scale: 0.97 }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                  className="w-full grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
+                >
+                  {/* Animated Floating Invite Card */}
+                  <div className="md:col-span-5">
+                    <motion.div
+                      animate={{ y: [0, -7, 0] }}
+                      transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut' }}
+                      className="relative p-5 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_20px_45px_-10px_rgba(16,185,129,0.45)] overflow-hidden"
+                    >
+                      <motion.div
+                        animate={{ x: ['-120%', '220%'] }}
+                        transition={{ repeat: Infinity, repeatDelay: 2.2, duration: 1.3 }}
+                        className="pointer-events-none absolute inset-y-0 w-24 bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12"
+                      />
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-100">
+                          WhatsApp Invite
+                        </span>
+                        <Send className="w-4 h-4 text-white" />
+                      </div>
+                      <p className="font-['Outfit','Space_Grotesk',sans-serif] text-xl font-extrabold mb-1">
+                        Raju Heritage Tree
+                      </p>
+                      <p className="text-xs text-emerald-100 mb-4">
+                        Tap link to join instantly — zero passwords
+                      </p>
+                      <div className="px-3.5 py-2 rounded-xl bg-black/20 border border-white/20 flex items-center justify-between text-xs font-mono">
+                        <span>?join=BHANU-8210</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </div>
+                    </motion.div>
+                  </div>
+
+                  {/* Animated Traveling Signal Dots */}
+                  <div className="hidden md:flex md:col-span-2 items-center justify-center">
+                    <div className="relative w-full h-1 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
+                      <motion.div
+                        animate={{ x: ['-100%', '200%'] }}
+                        transition={{ repeat: Infinity, duration: 1.6, ease: 'linear' }}
+                        className="w-1/2 h-full rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-amber-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Floating Relative Cards Popping In Across Cities */}
+                  <div className="md:col-span-5 space-y-3">
+                    {CITIES.map((person, i) => (
+                      <motion.div
+                        key={person.name}
+                        initial={{ opacity: 0, x: 24 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.14, duration: 0.35 }}
+                        whileHover={{ x: 4 }}
+                        className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-9 h-9 rounded-xl bg-gradient-to-br ${person.tint} text-white font-bold text-xs flex items-center justify-center shadow-sm`}
+                          >
+                            {person.initials}
+                          </div>
+                          <div>
+                            <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                              {person.name}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {person.city}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Joined
+                        </span>
+                      </motion.div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* STAGE 2: Auto-Morphing Role & Privacy Switcher */}
+              {stage.id === 'roles' && (
+                <motion.div
+                  key="stage-roles"
+                  initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -18, scale: 0.97 }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                  className="w-full max-w-3xl space-y-6"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {ROLES.map((role, idx) => {
+                      const Icon = role.icon;
+                      const isCurrent = idx === activeRole;
+                      return (
+                        <motion.button
+                          key={role.id}
+                          type="button"
+                          onClick={() => setActiveRole(idx)}
+                          animate={{
+                            y: isCurrent ? -6 : 0,
+                            scale: isCurrent ? 1.03 : 0.98,
+                          }}
+                          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                          className={`relative p-5 rounded-3xl border text-left transition-all cursor-pointer ${
+                            isCurrent
+                              ? 'bg-white dark:bg-slate-800/90 border-amber-400/60 shadow-xl'
+                              : 'bg-slate-100/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/10 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <div
+                            className={`w-10 h-10 rounded-2xl ${role.iconBg} flex items-center justify-center mb-3 shadow-md`}
+                          >
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <p className="font-['Outfit','Space_Grotesk',sans-serif] font-extrabold text-base text-slate-900 dark:text-white">
+                            {role.label}
+                          </p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                            {role.desc}
+                          </p>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Live Animated Privacy Shield Strip */}
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      <ShieldCheck className="w-4 h-4" />
+                      Living Members Protected Automatically
+                    </span>
+                    <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/10 border border-amber-500/25 text-xs font-bold text-amber-800 dark:text-amber-300">
+                      <Lock className="w-4 h-4" />
+                      Zero Ads • Private Data Never Sold
+                    </span>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* STAGE 3: Floating Animated Live Tree Sync */}
+              {stage.id === 'sync' && (
+                <motion.div
+                  key="stage-sync"
+                  initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -18, scale: 0.97 }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                  className="w-full max-w-2xl flex flex-col items-center text-center space-y-6"
+                >
+                  <div className="relative flex items-center justify-center gap-4 sm:gap-8">
+                    {/* Floating Left Node */}
+                    <motion.div
+                      animate={{ y: [0, -8, 0] }}
+                      transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+                      className="px-4 py-3 rounded-2xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 shadow-md"
+                    >
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">Phone</p>
+                      <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                        Added Photo
+                      </p>
+                    </motion.div>
+
+                    {/* Pulsing Center Cloud Orb */}
+                    <div className="relative">
+                      <motion.div
+                        animate={{ scale: [1, 1.35, 1], opacity: [0.5, 0, 0.5] }}
+                        transition={{ repeat: Infinity, duration: 2.2 }}
+                        className="absolute inset-0 rounded-full bg-sky-400/30 blur-md"
+                      />
+                      <div className="relative w-16 h-16 rounded-3xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-xl">
+                        <Cloud className="w-7 h-7" />
+                      </div>
+                    </div>
+
+                    {/* Floating Right Node */}
+                    <motion.div
+                      animate={{ y: [0, 8, 0] }}
+                      transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+                      className="px-4 py-3 rounded-2xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 shadow-md"
+                    >
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">Laptop</p>
+                      <p className="text-[10px] text-sky-600 dark:text-sky-400 font-semibold">
+                        Synced Live
+                      </p>
+                    </motion.div>
+                  </div>
+
+                  <p className="text-sm sm:text-base font-semibold text-slate-700 dark:text-slate-200 max-w-md">
+                    Every layout arrangement, couple link, and photo updates across every relative&apos;s screen in real time.
                   </p>
-                </div>
-              </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 3. Simple Bottom Bar: Copy Family Code + Clean Trust Chips */}
+          <div className="mt-8 pt-6 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-white/5">
+                <Users className="w-3.5 h-3.5 text-emerald-500" />
+                42 Relatives Live
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-white/5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                Zero Ads • Safe Archive
+              </span>
             </div>
 
-            {/* Card 2: Zero Ads & No Selling Data */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 hover:border-emerald-500/40 transition-colors shadow-md dark:shadow-lg">
-              <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-400/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white mb-1">
-                    Zero Ads • No Data Selling
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Your family photographs, lineage records, and oral memories are sacred. We never sell your data or serve commercial ads.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 3: Permanent Cloud Vault */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 hover:border-sky-500/40 transition-colors shadow-md dark:shadow-lg">
-              <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-300 dark:border-sky-400/40 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
-                  <HeartHandshake className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white mb-1">
-                    Cloud Layout Sync &amp; Safe Archive
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Lock custom tree layouts in MongoDB so every phone and laptop sees the same arrangement, with full Activity History and Undo-safe Archive restore.
-                  </p>
-                </div>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-xs font-mono font-bold text-slate-800 dark:text-amber-300">
+                BHANU-8210
+              </span>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={handleCopyCode}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied!' : 'Copy Invite Code'}</span>
+              </motion.button>
             </div>
           </div>
         </div>

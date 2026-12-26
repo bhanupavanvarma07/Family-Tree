@@ -1,6 +1,11 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Star, Heart, Trees, Sparkles, Quote, Printer, Globe2, ShieldCheck } from 'lucide-react';
+import { AnimatedTestimonials } from '../ui/animated-testimonials.jsx';
+
+const makeFallbackPortrait = (initials, accentHex, bgHex) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgHex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="500" height="500" fill="url(#bg)"/><circle cx="250" cy="215" r="95" fill="${accentHex}" opacity="0.24"/><circle cx="250" cy="215" r="76" fill="${accentHex}"/><text x="250" y="238" text-anchor="middle" fill="#ffffff" font-family="system-ui, sans-serif" font-size="48" font-weight="800">${initials}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
 
 const STATS = [
   {
@@ -29,18 +34,47 @@ const STORIES = [
   {
     quote:
       "For my grandfather's 85th birthday, 4 generations gathered from across India and the US. We printed a 6-foot family dynasty poster. Seeing tears in his eyes as he showed his great-grandchildren our roots was unforgettable.",
-    author: 'Kalyan Varma & Family',
-    location: 'Hyderabad, India',
+    name: 'Kalyan Varma & Family',
+    designation: 'Hyderabad, India • 4 Generations United',
     badge: 'Printed 6-Foot Reunion Poster',
-    avatar: '👴',
+    src: '/assets/testimonials/family-reunion-poster.jpg',
+    fallbackSrc: makeFallbackPortrait('KV', '#d97706', '#451a03'),
   },
   {
     quote:
       "Growing up in California, my children barely knew their great-grandparents' names or our ancestral village. F@milyTree brought our lineage alive right on their iPads. The distance between generations completely vanished.",
-    author: 'Pooja & Ravi Shankar',
-    location: 'San Jose, California',
+    name: 'Pooja & Ravi Shankar',
+    designation: 'San Jose, California • Worldwide Diaspora',
     badge: 'Connected 5 Generations Worldwide',
-    avatar: '👨‍👩‍👧‍👦',
+    src: '/assets/testimonials/diaspora-ipad-family.jpg',
+    fallbackSrc: makeFallbackPortrait('PR', '#4f46e5', '#1e1b4b'),
+  },
+  {
+    quote:
+      'The English and Telugu Varasa finder settled years of family confusion in seconds. Even our youngest cousins abroad now know exactly how everyone is related — from Menamama to Thodalludu.',
+    name: 'Dr. Meenakshi & Subba Rao',
+    designation: 'Vijayawada, India • Heritage Keepers',
+    badge: 'Mapped 180+ Kinship Relations',
+    src: '/assets/testimonials/grandparents-heritage.jpg',
+    fallbackSrc: makeFallbackPortrait('MS', '#059669', '#064e3b'),
+  },
+  {
+    quote:
+      'We dropped a single Family ID invite link into our wedding WhatsApp group and watched 40+ relatives join, claim their profiles, and share childhood memories within a single evening.',
+    name: 'Arjun & Sneha Reddy',
+    designation: 'Bengaluru, India • Extended Family Network',
+    badge: '1-Tap WhatsApp Family Invites',
+    src: '/assets/testimonials/young-couple-memories.jpg',
+    fallbackSrc: makeFallbackPortrait('AS', '#e11d48', '#4c0519'),
+  },
+  {
+    quote:
+      'Scanning faded black-and-white portraits from the 1940s into clean Couple Cards gave our grandchildren a living heirloom they can explore, zoom, and pass down safely.',
+    name: 'Lakshmi Narayana & Ananya',
+    designation: 'Visakhapatnam, India • Preserving 1940s Albums',
+    badge: 'Preserved 1940s Ancestral Photos',
+    src: '/assets/testimonials/elder-album-story.jpg',
+    fallbackSrc: makeFallbackPortrait('LN', '#0284c7', '#0c4a6e'),
   },
 ];
 
@@ -67,7 +101,6 @@ export default function TrustAndStories() {
     <section className="relative py-20 sm:py-28 px-4 bg-slate-50 dark:bg-[#090d16] border-t border-amber-500/10 overflow-hidden transition-colors duration-500">
       {/* 5 & 6. Floating Golden Memory Bokeh & Ambient Aura */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {/* Subtle memory grid dots in light & dark */}
         <div
           className="absolute inset-0 opacity-[0.035] dark:opacity-[0.055]"
           style={{
@@ -76,12 +109,10 @@ export default function TrustAndStories() {
           }}
         />
 
-        {/* Ambient atmospheric memory glow pools */}
         <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-gradient-to-b from-amber-500/12 via-yellow-500/5 to-transparent blur-[140px]" />
         <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-[950px] h-[450px] bg-amber-500/10 dark:bg-amber-500/15 blur-[160px]" />
         <div className="absolute top-1/2 right-4 w-[400px] h-[400px] bg-yellow-500/8 blur-[120px]" />
 
-        {/* Drifting Golden Bokeh Orbs */}
         {BOKEH_ORBS.map((orb) => (
           <motion.div
             key={orb.id}
@@ -112,7 +143,7 @@ export default function TrustAndStories() {
 
       <div className="max-w-6xl mx-auto relative z-10">
         {/* 1. Milestone Counters */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-20 sm:mb-28">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-16 sm:mb-24">
           {STATS.map((stat, idx) => (
             <motion.div
               key={idx}
@@ -122,7 +153,7 @@ export default function TrustAndStories() {
               transition={{ delay: idx * 0.1, duration: 0.5 }}
               className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 hover:border-amber-500/40 transition-colors shadow-md dark:shadow-lg text-center"
             >
-              <h3 className="text-2xl sm:text-3xl font-serif font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-yellow-600 dark:from-amber-300 dark:to-yellow-400 mb-1">
+              <h3 className="text-2xl sm:text-3xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-yellow-600 dark:from-amber-300 dark:to-yellow-400 mb-1">
                 {stat.number}
               </h3>
               <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mb-1">
@@ -136,58 +167,17 @@ export default function TrustAndStories() {
         </div>
 
         {/* 2. Family Reunion Stories Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-slate-900 dark:text-white tracking-tight">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold leading-[1.15] tracking-[-0.03em] text-slate-900 dark:text-white">
             Loved by Families Across{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-yellow-600 dark:from-amber-300 dark:to-yellow-500">
               Generations
             </span>
           </h2>
-          <p className="mt-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
-            Real stories from families who united their roots and created lasting heirlooms for their grandchildren.
-          </p>
         </div>
 
-        {/* 3. Story Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-          {STORIES.map((story, idx) => (
-            <motion.div
-              key={idx}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: idx * 0.15, duration: 0.6 }}
-              className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 hover:border-amber-500/30 shadow-[0_15px_40px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl relative flex flex-col justify-between group transition-all"
-            >
-              {/* Quote Icon watermark */}
-              <Quote className="absolute top-6 right-6 w-8 h-8 text-amber-500/15 dark:text-amber-500/20 group-hover:text-amber-500/30 transition-colors pointer-events-none" />
-
-              <div>
-                <span className="inline-block px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] font-bold mb-4">
-                  ★ {story.badge}
-                </span>
-
-                <p className="text-sm sm:text-base text-slate-700 dark:text-slate-200 leading-relaxed italic mb-6">
-                  "{story.quote}"
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 pt-4 border-t border-slate-200 dark:border-white/10">
-                <div className="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-400/40 text-xl flex items-center justify-center shrink-0">
-                  {story.avatar}
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                    {story.author}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {story.location}
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+        {/* 3. Animated 3D Stacked Family Testimonials (@manuarora700) */}
+        <AnimatedTestimonials testimonials={STORIES} autoplay />
       </div>
     </section>
   );

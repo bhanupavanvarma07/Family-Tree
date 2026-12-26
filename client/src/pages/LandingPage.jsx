@@ -20,7 +20,6 @@ import ScrollExpandMedia from '../components/ui/scroll-expansion-hero.jsx';
 import JumpingLettersHero from '../components/landing/JumpingLettersHero.jsx';
 import OriginStorySection from '../components/landing/OriginStorySection.jsx';
 import FeatureCardsScroll from '../components/landing/FeatureCardsScroll.jsx';
-import ProjectPreview3D from '../components/landing/ProjectPreview3D.jsx';
 import WhatsAppSharePreview from '../components/landing/WhatsAppSharePreview.jsx';
 import TrustAndStories from '../components/landing/TrustAndStories.jsx';
 import JoinFamilyModal from '../components/tree/JoinFamilyModal.jsx';
@@ -85,8 +84,8 @@ export default function LandingPage() {
             <a href="#features" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
               Features
             </a>
-            <a href="#preview" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
-              Walkthrough
+            <a href="#share" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
+              Share
             </a>
             <a href="#stories" className="hover:text-slate-950 dark:hover:text-white transition-colors duration-150">
               Stories
@@ -170,13 +169,6 @@ export default function LandingPage() {
                 Features
               </a>
               <a
-                href="#preview"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors"
-              >
-                Walkthrough
-              </a>
-              <a
                 href="#share"
                 onClick={() => setMobileMenuOpen(false)}
                 className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -249,12 +241,7 @@ export default function LandingPage() {
           <FeatureCardsScroll />
         </div>
 
-        {/* 4. Interactive Demo Walkthrough (5 Simple Steps) */}
-        <div id="preview" className="scroll-mt-24">
-          <ProjectPreview3D />
-        </div>
-
-        {/* 5. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
+        {/* 4. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
         <div id="share" className="scroll-mt-24">
           <WhatsAppSharePreview />
         </div>
@@ -265,7 +252,7 @@ export default function LandingPage() {
         </div>
 
       {/* 7. Final Celestial Call to Action */}
-      <section className="relative py-28 px-4 bg-gradient-to-b from-amber-50/70 via-yellow-50/50 to-amber-100/60 dark:from-[#07090e] dark:via-[#101628] dark:to-[#07090e] text-center overflow-hidden border-t border-amber-500/15 transition-colors duration-500">
+      <section className="relative py-20 sm:py-28 px-4 bg-gradient-to-b from-amber-50/70 via-yellow-50/50 to-amber-100/60 dark:from-[#07090e] dark:via-[#101628] dark:to-[#07090e] text-center overflow-hidden border-t border-amber-500/15 transition-colors duration-500">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-amber-500/15 dark:bg-amber-500/20 blur-[130px] pointer-events-none" />
 
         <div className="relative z-10 max-w-3xl mx-auto">
@@ -273,7 +260,7 @@ export default function LandingPage() {
             ☀️
           </div>
 
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-slate-900 dark:text-white tracking-tight">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold leading-[1.15] tracking-[-0.03em] text-slate-900 dark:text-white">
             Honor the Past. Empower the Present.{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-yellow-600 dark:from-amber-300 dark:to-yellow-500">
               Inspire the Future.
@@ -322,7 +309,7 @@ export default function LandingPage() {
               { label: "Interactive Canvas", href: "/demo" },
               { label: "Feature Showcase", href: "#features" },
               { label: "Origin Story", href: "#origin" },
-              { label: "5-Step Walkthrough", href: "#preview" },
+              { label: "WhatsApp Sharing", href: "#share" },
             ],
           },
           {
