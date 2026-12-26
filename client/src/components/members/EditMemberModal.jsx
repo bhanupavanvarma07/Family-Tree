@@ -16,6 +16,7 @@ import {
 import { uploadAPI } from '../../services/api.js';
 import { formatChildOrder } from '../../utils/utils.js';
 import { loadImageFromFile, cropAndCompressImage, compressAlbumPhoto } from '../../utils/imageUtils.js';
+import { SlidingTabs } from '../ui/MicroInteractions.jsx';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
@@ -283,37 +284,31 @@ export default function EditMemberModal({
             Update details, Telugu heritage, cropped photos, album memories, and life timeline.
           </p>
 
-          <div className="grid grid-cols-3 gap-1.5 mt-4 p-1 rounded-xl bg-white/10 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setActiveTab('basic')}
-              className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                activeTab === 'basic' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Profile &amp; Roots</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('media')}
-              className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                activeTab === 'media' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>Photo &amp; Album</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('timeline')}
-              className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                activeTab === 'timeline' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Timeline ({lifeEvents.length})</span>
-            </button>
+          <div className="mt-4">
+            <SlidingTabs
+              layoutId="edit-member-tabs"
+              variant="glassicDark"
+              fullWidth
+              activeTab={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                {
+                  id: 'basic',
+                  label: 'Profile & Roots',
+                  icon: <Sparkles className="w-3.5 h-3.5" />,
+                },
+                {
+                  id: 'media',
+                  label: 'Photo & Album',
+                  icon: <ImageIcon className="w-3.5 h-3.5" />,
+                },
+                {
+                  id: 'timeline',
+                  label: `Timeline (${lifeEvents.length})`,
+                  icon: <Calendar className="w-3.5 h-3.5" />,
+                },
+              ]}
+            />
           </div>
         </div>
 

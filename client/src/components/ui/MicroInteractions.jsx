@@ -50,51 +50,58 @@ export function SquishSwitch({
 }
 
 /**
- * 21st.dev / macOS-inspired Sliding Segmented Control (`layoutId` spring pill).
+ * 21st.dev / macOS-inspired Sliding Segmented Control (`layoutId` spring pill)
+ * with unified Glassic Gradient surfaces.
  */
 export function SlidingTabs({
   tabs = [], // [{ id, label, icon? }]
   activeTab,
   onChange,
   layoutId = 'sliding-tab-pill',
-  variant = 'light', // 'light' | 'dark' | 'emerald'
+  variant = 'light', // 'light' | 'dark' | 'emerald' | 'glassicDark'
+  fullWidth = false,
+  size = 'md', // 'sm' | 'md'
   className = '',
 }) {
-  const trackCls =
-    variant === 'dark'
-      ? 'bg-white/10 p-1 rounded-xl'
-      : 'bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70';
+  const isDarkSurface = variant === 'dark' || variant === 'glassicDark';
+  const trackCls = isDarkSurface
+    ? 'glassic-tab-track-dark p-1 rounded-xl'
+    : 'glassic-tab-track p-1 rounded-xl';
 
   const pillCls =
-    variant === 'dark'
-      ? 'bg-indigo-600 shadow-sm'
-      : variant === 'emerald'
-        ? 'bg-emerald-600 shadow-sm'
-        : 'bg-white dark:bg-slate-900 shadow-sm border border-slate-200/60 dark:border-slate-700/60';
+    variant === 'glassicDark'
+      ? 'glassic-tab-pill-light'
+      : variant === 'dark'
+        ? 'glassic-tab-pill'
+        : variant === 'emerald'
+          ? 'glassic-tab-pill-emerald'
+          : 'glassic-tab-pill';
 
   return (
-    <div className={`inline-flex items-center gap-1 ${trackCls} ${className}`}>
+    <div
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} items-center gap-1 ${trackCls} ${className}`}
+    >
       {tabs.map((tab) => {
         const isActive = tab.id === activeTab;
         const textCls =
-          variant === 'dark'
+          variant === 'glassicDark'
             ? isActive
+              ? 'text-slate-900'
+              : 'text-white/80 hover:text-white'
+            : isActive
               ? 'text-white'
-              : 'text-slate-300 hover:text-white'
-            : variant === 'emerald'
-              ? isActive
-                ? 'text-white'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-              : isActive
-                ? 'text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200';
+              : isDarkSurface
+                ? 'text-slate-300 hover:text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
 
         return (
           <button
             key={tab.id}
             type="button"
             onClick={() => onChange?.(tab.id)}
-            className={`relative px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer select-none flex items-center gap-1.5 ${textCls}`}
+            className={`relative ${fullWidth ? 'flex-1 justify-center' : ''} ${
+              size === 'sm' ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-xs'
+            } rounded-lg font-bold transition-colors cursor-pointer select-none flex items-center gap-1.5 ${textCls}`}
           >
             {isActive && (
               <motion.span
@@ -103,7 +110,7 @@ export function SlidingTabs({
                 className={`absolute inset-0 rounded-lg ${pillCls}`}
               />
             )}
-            <span className="relative z-10 flex items-center gap-1.5">
+            <span className="relative z-10 flex items-center justify-center gap-1.5">
               {tab.icon}
               <span>{tab.label}</span>
             </span>

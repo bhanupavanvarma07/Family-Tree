@@ -43,14 +43,25 @@ import { connectChatSocket } from '../../services/socket.js';
 import { compressAlbumPhoto } from '../../utils/imageUtils.js';
 import { findRelationshipBetween } from '../../utils/relationshipFinder.js';
 import CallOverlay from './CallOverlay.jsx';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   SquishSwitch,
+  SlidingTabs,
   TypingDotsPill,
   KineticRingSpinner,
   WaveBarSpinner,
 } from '../ui/MicroInteractions.jsx';
-import ChatPromptBox from '../ui/ChatPromptBox.jsx';
+import PromptInputBox from '../ui/ai-prompt-box.jsx';
+import {
+  BlurText,
+  SpotlightCard,
+  StarBorder,
+  Magnet,
+  ClickSpark,
+  AnimatedListRow,
+  FloatingEmojiDock,
+  OnlinePresencePill,
+} from '../ui/ChatWowComponents.jsx';
 import {
   getWebPushCapabilities,
   getActivePushSubscription,
@@ -243,6 +254,7 @@ export default function FamilyChatDrawer({
   const [callState, setCallState] = useState(null);
 
   const [sidebarSearch, setSidebarSearch] = useState('');
+  const [sidebarFilter, setSidebarFilter] = useState('all'); // 'all' | 'unread'
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
   const [starredOnly, setStarredOnly] = useState(false);
@@ -257,6 +269,7 @@ export default function FamilyChatDrawer({
   const [infoMsg, setInfoMsg] = useState(null);
   const [forwardingMsg, setForwardingMsg] = useState(null);
   const [mentionQuery, setMentionQuery] = useState(null);
+  const [hoveredMsgId, setHoveredMsgId] = useState(null);
 
   const [typingUsers, setTypingUsers] = useState({});
 
@@ -893,6 +906,47 @@ export default function FamilyChatDrawer({
     }
   };
 
+  const handlePromptSend = async (messageText, stagedFiles = []) => {
+    if (!activeConv?.id || sending) return;
+    const textToSend = (messageText ?? draft).trim();
+
+    if (stagedFiles && stagedFiles.length > 0) {
+      const file = stagedFiles[0];
+      setSending(true);
+      emitTyping(false);
+      setMentionQuery(null);
+      try {
+        const { file: compressed } = await compressAlbumPhoto(file, 1280, 0.84);
+        const uploadRes = await uploadAPI.uploadChatMedia(compressed, compressed.name || 'photo.jpg');
+        const res = await chatAPI.sendMessage(activeConv.id, {
+          type: 'image',
+          text: textToSend,
+          mediaUrl: uploadRes.mediaUrl,
+          replyToId: replyTo?._id || null,
+        });
+        if (res.success && res.message) {
+          setMessages((prev) =>
+            prev.some((m) => m._id === res.message._id) ? prev : [...prev, res.message]
+          );
+          scrollToBottom('smooth');
+        }
+        setDraft('');
+        draftsByConvRef.current[activeConv.id] = '';
+        setReplyTo(null);
+        setShowEmojiComposer(false);
+      } catch (err) {
+        onNotify?.(err.message || 'Could not send image.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    if (textToSend) {
+      await handleSendText();
+    }
+  };
+
   const startVoiceRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       onNotify?.('Voice notes are not supported in this browser.');
@@ -1214,13 +1268,15 @@ export default function FamilyChatDrawer({
 
   const filteredContacts = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
-    if (!q) return contacts;
-    return contacts.filter(
-      (c) =>
+    return contacts.filter((c) => {
+      if (sidebarFilter === 'unread' && !(c.unreadCount > 0)) return false;
+      if (!q) return true;
+      return (
         c.name.toLowerCase().includes(q) ||
         (contactRelationByUserId[c.userId] || '').toLowerCase().includes(q)
-    );
-  }, [contacts, sidebarSearch, contactRelationByUserId]);
+      );
+    });
+  }, [contacts, sidebarSearch, sidebarFilter, contactRelationByUserId]);
 
   const visibleMessages = useMemo(() => {
     let list = messages;
@@ -1242,22 +1298,32 @@ export default function FamilyChatDrawer({
   if (!isOpen && !callState) return null;
 
   const typingList = Object.values(typingUsers);
+  const onlineCount = contacts.filter((c) => c.isOnline).length;
   const composerLocked =
     activeConv?.type === 'family' && activeConv?.announcementsOnly && !canPinFamily;
 
   return (
     <>
+      <AnimatePresence>
       {isOpen && (
-        <div
+        <motion.div
           role="dialog"
           aria-modal="true"
           aria-label="Family Messaging"
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center sm:p-4 animate-in fade-in duration-150"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center sm:p-4"
           onClick={onClose}
         >
-      <div
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-[100dvh] sm:h-[88dvh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex text-slate-900 dark:text-slate-100"
+        className="w-full h-[100dvh] sm:h-[88dvh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-3xl border border-slate-200/90 dark:border-slate-700/80 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.45)] overflow-hidden flex text-slate-900 dark:text-slate-100"
       >
         {isDemoMode ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
@@ -1284,13 +1350,18 @@ export default function FamilyChatDrawer({
                 activeConv ? 'hidden md:flex' : 'flex'
               }`}
             >
-              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-[#202c33]">
+              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-gradient-to-r from-emerald-500/[0.06] via-slate-50/90 to-indigo-500/[0.06] dark:from-emerald-500/[0.09] dark:via-[#202c33] dark:to-indigo-500/[0.08]">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm shadow-emerald-500/25">
                     {currentUser?.name?.[0] || 'F'}
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold truncate">Family Chat</h2>
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="text-sm font-bold truncate">
+                        <BlurText text="Family Chat" delayStep={0.05} />
+                      </h2>
+                      <OnlinePresencePill count={onlineCount} />
+                    </div>
                     <p className="text-[10px] flex items-center gap-1 text-slate-500 dark:text-slate-400">
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
@@ -1319,23 +1390,25 @@ export default function FamilyChatDrawer({
 
                 <div className="flex items-center gap-1 shrink-0">
                   {pushCaps.supported && (
-                    <button
-                      type="button"
-                      disabled={pushBusy}
-                      onClick={handleToggleWebPush}
-                      title={
-                        pushSubscribed
-                          ? 'Background notifications active (click to disable)'
-                          : 'Enable background push notifications'
-                      }
-                      className={`p-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                        pushSubscribed
-                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                          : 'hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {pushSubscribed ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-                    </button>
+                    <Magnet strength={0.22}>
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={handleToggleWebPush}
+                        title={
+                          pushSubscribed
+                            ? 'Background notifications active (click to disable)'
+                            : 'Enable background push notifications'
+                        }
+                        className={`p-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer active:scale-90 ${
+                          pushSubscribed
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                            : 'hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {pushSubscribed ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                      </button>
+                    </Magnet>
                   )}
                   <button
                     type="button"
@@ -1377,7 +1450,7 @@ export default function FamilyChatDrawer({
                 </div>
               )}
 
-              <div className="p-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 space-y-2">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#202c33]">
                   <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <input
@@ -1388,6 +1461,29 @@ export default function FamilyChatDrawer({
                     className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
                   />
                 </div>
+                <SlidingTabs
+                  layoutId="chat-sidebar-filter"
+                  variant="emerald"
+                  fullWidth
+                  size="sm"
+                  activeTab={sidebarFilter}
+                  onChange={setSidebarFilter}
+                  tabs={[
+                    { id: 'all', label: 'All Chats' },
+                    {
+                      id: 'unread',
+                      label:
+                        (familyGroup?.unreadCount || 0) +
+                          contacts.reduce((sum, c) => sum + (c.unreadCount || 0), 0) >
+                        0
+                          ? `Unread (${
+                              (familyGroup?.unreadCount || 0) +
+                              contacts.reduce((sum, c) => sum + (c.unreadCount || 0), 0)
+                            })`
+                          : 'Unread',
+                    },
+                  ]}
+                />
               </div>
 
               <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -1411,51 +1507,62 @@ export default function FamilyChatDrawer({
                   </div>
                 )}
 
-                {familyGroup && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      selectConversation({
-                        id: familyGroup._id,
-                        type: 'family',
-                        title: familyGroup.title,
-                        subtitle: familyGroup.subtitle,
-                        participantCount: familyGroup.participantCount,
-                        isMuted: Boolean(familyGroup.isMuted),
-                        announcementsOnly: Boolean(familyGroup.announcementsOnly),
-                      })
-                    }
-                    className={`w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                      activeConv?.id === familyGroup._id
-                        ? 'bg-emerald-50/80 dark:bg-[#2a3942]'
-                        : 'hover:bg-slate-50 dark:hover:bg-[#202c33]'
-                    }`}
-                  >
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-lg shadow-sm shrink-0">
-                      🌳
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs truncate flex items-center gap-1">
-                          {familyGroup.title}
-                          {familyGroup.isMuted && <VolumeX className="w-3 h-3 text-slate-400" />}
-                        </span>
-                        <span className="text-[10px] text-slate-400 shrink-0">
-                          {formatTime(familyGroup.lastMessageAt)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {familyGroup.lastMessageText || `${familyName || 'Family'} group chat`}
-                        </p>
-                        {familyGroup.unreadCount > 0 && (
-                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                            {familyGroup.unreadCount}
-                          </span>
+                {familyGroup && (sidebarFilter !== 'unread' || familyGroup.unreadCount > 0) && (
+                  <AnimatedListRow index={0}>
+                    <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.16)">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectConversation({
+                            id: familyGroup._id,
+                            type: 'family',
+                            title: familyGroup.title,
+                            subtitle: familyGroup.subtitle,
+                            participantCount: familyGroup.participantCount,
+                            isMuted: Boolean(familyGroup.isMuted),
+                            announcementsOnly: Boolean(familyGroup.announcementsOnly),
+                          })
+                        }
+                        className="relative w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                      >
+                        {activeConv?.id === familyGroup._id && (
+                          <motion.span
+                            layoutId="active-chat-highlight"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className="pointer-events-none absolute inset-0 bg-emerald-50/90 dark:bg-[#2a3942]/95 border-l-4 border-emerald-500 z-0"
+                          />
                         )}
-                      </div>
-                    </div>
-                  </button>
+                        <div className="relative z-10 w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-lg shadow-sm shrink-0">
+                          🌳
+                        </div>
+                        <div className="relative z-10 flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-xs truncate flex items-center gap-1">
+                              {familyGroup.title}
+                              {familyGroup.isMuted && <VolumeX className="w-3 h-3 text-slate-400" />}
+                            </span>
+                            <span className="text-[10px] text-slate-400 shrink-0">
+                              {formatTime(familyGroup.lastMessageAt)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-0.5">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {familyGroup.lastMessageText || `${familyName || 'Family'} group chat`}
+                            </p>
+                            {familyGroup.unreadCount > 0 && (
+                              <motion.span
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                              >
+                                {familyGroup.unreadCount}
+                              </motion.span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    </SpotlightCard>
+                  </AnimatedListRow>
                 )}
 
                 <div className="px-3.5 py-2 bg-slate-50/70 dark:bg-[#0b141a]/40 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1465,8 +1572,12 @@ export default function FamilyChatDrawer({
                 {filteredContacts.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-400 space-y-2.5">
                     <Users className="w-5 h-5 mx-auto opacity-60" />
-                    <p>Invite family members so they can chat in the Family Group & 1-on-1 DMs.</p>
-                    {onOpenInvite && (
+                    <p>
+                      {sidebarFilter === 'unread'
+                        ? 'No unread messages right now.'
+                        : 'Invite family members so they can chat in the Family Group & 1-on-1 DMs.'}
+                    </p>
+                    {sidebarFilter !== 'unread' && onOpenInvite && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1480,67 +1591,78 @@ export default function FamilyChatDrawer({
                     )}
                   </div>
                 ) : (
-                  filteredContacts.map((contact) => {
+                  filteredContacts.map((contact, idx) => {
                     const relationLabel = contactRelationByUserId[contact.userId];
+                    const isActiveDm = activeConv?.targetUserId === contact.userId;
                     return (
-                      <button
-                        key={contact.userId}
-                        type="button"
-                        onClick={() => handleSelectRelativeDM(contact)}
-                        className={`w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer ${
-                          activeConv?.targetUserId === contact.userId
-                            ? 'bg-emerald-50/80 dark:bg-[#2a3942]'
-                            : 'hover:bg-slate-50 dark:hover:bg-[#202c33]'
-                        }`}
-                      >
-                        <div className="relative shrink-0">
-                          {contact.avatarUrl ? (
-                            <img
-                              src={contact.avatarUrl}
-                              alt={contact.name}
-                              className="w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-slate-700"
-                            />
-                          ) : (
-                            <div className="w-11 h-11 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-sm flex items-center justify-center">
-                              {contact.name?.[0] || 'U'}
-                            </div>
-                          )}
-                          {contact.isOnline && (
-                            <span
-                              title="Online"
-                              className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111b21]"
-                            />
-                          )}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-xs truncate flex items-center gap-1">
-                              {contact.name}
-                              {contact.isMuted && <VolumeX className="w-3 h-3 text-slate-400" />}
-                            </span>
-                            <span className="text-[10px] text-slate-400 shrink-0">
-                              {formatTime(contact.lastMessageAt)}
-                            </span>
-                          </div>
-                          {relationLabel && (
-                            <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
-                              {relationLabel}
-                            </p>
-                          )}
-                          <div className="flex items-center justify-between gap-2 mt-0.5">
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {contact.lastMessageText ||
-                                (contact.isOnline ? 'Online now — tap to message' : formatLastSeen(contact.lastSeenAt))}
-                            </p>
-                            {contact.unreadCount > 0 && (
-                              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                                {contact.unreadCount}
-                              </span>
+                      <AnimatedListRow key={contact.userId} index={idx + 1}>
+                        <SpotlightCard spotlightColor="rgba(99, 102, 241, 0.14)">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectRelativeDM(contact)}
+                            className="relative w-full px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                          >
+                            {isActiveDm && (
+                              <motion.span
+                                layoutId="active-chat-highlight"
+                                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                className="pointer-events-none absolute inset-0 bg-emerald-50/90 dark:bg-[#2a3942]/95 border-l-4 border-emerald-500 z-0"
+                              />
                             )}
-                          </div>
-                        </div>
-                      </button>
+                            <div className="relative z-10 shrink-0">
+                              {contact.avatarUrl ? (
+                                <img
+                                  src={contact.avatarUrl}
+                                  alt={contact.name}
+                                  className="w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+                                />
+                              ) : (
+                                <div className="w-11 h-11 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-sm flex items-center justify-center">
+                                  {contact.name?.[0] || 'U'}
+                                </div>
+                              )}
+                              {contact.isOnline && (
+                                <span
+                                  title="Online"
+                                  className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111b21]"
+                                />
+                              )}
+                            </div>
+
+                            <div className="relative z-10 flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-xs truncate flex items-center gap-1">
+                                  {contact.name}
+                                  {contact.isMuted && <VolumeX className="w-3 h-3 text-slate-400" />}
+                                </span>
+                                <span className="text-[10px] text-slate-400 shrink-0">
+                                  {formatTime(contact.lastMessageAt)}
+                                </span>
+                              </div>
+                              {relationLabel && (
+                                <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
+                                  {relationLabel}
+                                </p>
+                              )}
+                              <div className="flex items-center justify-between gap-2 mt-0.5">
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {contact.lastMessageText ||
+                                    (contact.isOnline ? 'Online now — tap to message' : formatLastSeen(contact.lastSeenAt))}
+                                </p>
+                                {contact.unreadCount > 0 && (
+                                  <motion.span
+                                    initial={{ scale: 0 }}
+                                    animate={{ scale: 1 }}
+                                    className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                                  >
+                                    {contact.unreadCount}
+                                  </motion.span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        </SpotlightCard>
+                      </AnimatedListRow>
                     );
                   })
                 )}
@@ -1554,37 +1676,112 @@ export default function FamilyChatDrawer({
               }`}
             >
               {!activeConv ? (
-                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3 bg-slate-50/90 dark:bg-[#222e35]">
-                  <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl shadow-sm">
-                    💬
+                <div className="relative flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5 bg-slate-50/90 dark:bg-[#222e35] overflow-hidden">
+                  {/* Ambient floating aura orbs */}
+                  <motion.div
+                    animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.55, 0.35] }}
+                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="pointer-events-none absolute -top-20 right-10 w-64 h-64 rounded-full bg-emerald-400/20 blur-3xl"
+                  />
+                  <motion.div
+                    animate={{ scale: [1.1, 0.95, 1.1], opacity: [0.25, 0.45, 0.25] }}
+                    transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+                    className="pointer-events-none absolute -bottom-16 left-10 w-64 h-64 rounded-full bg-indigo-400/20 blur-3xl"
+                  />
+
+                  <div className="relative">
+                    <motion.div
+                      animate={{ scale: [0.92, 1.12, 0.92], opacity: [0.4, 0, 0.4] }}
+                      transition={{ duration: 2.8, repeat: Infinity, ease: 'easeOut' }}
+                      className="absolute inset-0 rounded-3xl border-2 border-emerald-400/50"
+                    />
+                    <motion.div
+                      whileHover={{ scale: 1.08, rotate: 4 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 18 }}
+                      className="relative w-20 h-20 rounded-3xl bg-white/95 dark:bg-[#202c33] shadow-xl border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center text-4xl"
+                    >
+                      💬
+                    </motion.div>
                   </div>
-                  <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                    F@milyTree Messenger
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
-                    Select the Family Group Chat or any relative on the left to send instant messages, photos, and voice notes with live read receipts.
-                  </p>
+
+                  <div className="space-y-2 relative z-10">
+                    <h3 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">
+                      <BlurText text="F@milyTree Live Messenger" delayStep={0.05} />
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
+                      Connect your generations in real time with voice notes, photo memories, live family polls, and 1-on-1 audio or video calls.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 max-w-md w-full relative z-10">
+                    {[
+                      { emoji: '🎙️', title: 'Voice Notes', sub: 'Waveform audio' },
+                      { emoji: '📊', title: 'Family Polls', sub: 'Reunion RSVPs' },
+                      { emoji: '📹', title: 'HD Calls', sub: '1-on-1 WebRTC' },
+                    ].map((card, i) => (
+                      <AnimatedListRow key={card.title} index={i}>
+                        <SpotlightCard
+                          spotlightColor="rgba(16, 185, 129, 0.16)"
+                          className="p-3 rounded-2xl bg-white/85 dark:bg-[#1f2c34]/90 border border-slate-200/80 dark:border-slate-700/60 shadow-sm text-center"
+                        >
+                          <div className="text-xl mb-1">{card.emoji}</div>
+                          <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">{card.title}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{card.sub}</p>
+                        </SpotlightCard>
+                      </AnimatedListRow>
+                    ))}
+                  </div>
+
+                  {familyGroup && (
+                    <Magnet strength={0.2}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectConversation({
+                            id: familyGroup._id,
+                            type: 'family',
+                            title: familyGroup.title,
+                            subtitle: familyGroup.subtitle,
+                            participantCount: familyGroup.participantCount,
+                            isMuted: Boolean(familyGroup.isMuted),
+                            announcementsOnly: Boolean(familyGroup.announcementsOnly),
+                          })
+                        }
+                        className="relative z-10 px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+                      >
+                        <span>🌳 Open {familyGroup.title}</span>
+                      </button>
+                    </Magnet>
+                  )}
                 </div>
               ) : (
                 <>
                   {/* Conversation Top Bar */}
-                  <div className="px-3 sm:px-4 py-2.5 bg-white/95 dark:bg-[#202c33] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                  <div className="px-3 sm:px-4 py-2.5 bg-gradient-to-r from-white/95 via-emerald-50/35 to-white/95 dark:from-[#202c33] dark:via-[#1d2e32] dark:to-[#202c33] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
                         type="button"
                         onClick={() => setActiveConv(null)}
                         aria-label="Back to conversations"
-                        className="md:hidden p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                        className="md:hidden p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer active:scale-90 transition-transform"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </button>
 
-                      <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                      <motion.div
+                        key={`avatar-${activeConv.id}`}
+                        initial={{ scale: 0.85, opacity: 0.6 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm"
+                      >
                         {activeConv.type === 'family' ? '🌳' : activeConv.title?.[0] || 'U'}
-                      </div>
+                      </motion.div>
 
                       <div className="min-w-0">
-                        <h3 className="text-xs sm:text-sm font-bold truncate">{activeConv.title}</h3>
+                        <h3 className="text-xs sm:text-sm font-bold truncate">
+                          <BlurText key={activeConv.id} text={activeConv.title || 'Family Chat'} delayStep={0.035} />
+                        </h3>
                         <p className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate font-medium">
                           {typingList.length > 0
                             ? `${typingList.slice(0, 2).join(', ')} typing...`
@@ -1598,24 +1795,28 @@ export default function FamilyChatDrawer({
                     <div className="flex items-center gap-1 shrink-0">
                       {activeConv.type === 'dm' && activeConv.targetUserId && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => startCall('audio')}
-                            title="Voice call"
-                            aria-label="Voice call"
-                            className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer"
-                          >
-                            <Phone className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => startCall('video')}
-                            title="Video call"
-                            aria-label="Video call"
-                            className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer"
-                          >
-                            <Video className="w-4 h-4" />
-                          </button>
+                          <Magnet strength={0.22}>
+                            <button
+                              type="button"
+                              onClick={() => startCall('audio')}
+                              title="Voice call"
+                              aria-label="Voice call"
+                              className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer active:scale-90 transition-transform"
+                            >
+                              <Phone className="w-4 h-4" />
+                            </button>
+                          </Magnet>
+                          <Magnet strength={0.22}>
+                            <button
+                              type="button"
+                              onClick={() => startCall('video')}
+                              title="Video call"
+                              aria-label="Video call"
+                              className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer active:scale-90 transition-transform"
+                            >
+                              <Video className="w-4 h-4" />
+                            </button>
+                          </Magnet>
                         </>
                       )}
 
@@ -1724,7 +1925,11 @@ export default function FamilyChatDrawer({
                   )}
 
                   {pinnedMessage && (
-                    <div className="px-3.5 py-2 bg-amber-50/95 dark:bg-[#182229] border-b border-amber-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs shrink-0">
+                    <StarBorder
+                      glowColor="from-amber-400 via-emerald-400 to-amber-300"
+                      innerClassName="px-3.5 py-2 bg-amber-50/95 dark:bg-[#182229] flex items-center justify-between gap-2 text-xs"
+                      className="shrink-0 border-b border-amber-200/70 dark:border-slate-800"
+                    >
                       <div className="flex items-center gap-2 min-w-0">
                         <Pin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span className="truncate font-medium text-slate-700 dark:text-slate-200">
@@ -1742,7 +1947,7 @@ export default function FamilyChatDrawer({
                           <PinOff className="w-3.5 h-3.5" />
                         </button>
                       )}
-                    </div>
+                    </StarBorder>
                   )}
 
                   {/* Shared Media Gallery View OR Message Timeline */}
@@ -1849,12 +2054,46 @@ export default function FamilyChatDrawer({
                         </div>
                       </div>
                     ) : visibleMessages.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-center">
-                        <div className="bg-white/90 dark:bg-[#202c33] px-4 py-3 rounded-2xl shadow-sm text-xs text-slate-500 dark:text-slate-300 max-w-xs">
-                          {starredOnly
-                            ? 'No starred messages yet in this chat.'
-                            : 'No messages yet. Say hello to start the conversation!'}
-                        </div>
+                      <div className="h-full flex flex-col items-center justify-center text-center gap-3 px-4">
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.94 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="bg-white/95 dark:bg-[#202c33] px-5 py-4 rounded-3xl shadow-sm border border-slate-200/70 dark:border-slate-700/70 text-xs text-slate-500 dark:text-slate-300 max-w-sm space-y-2"
+                        >
+                          <p className="font-bold text-slate-800 dark:text-white text-sm">
+                            {starredOnly
+                              ? 'No starred messages yet'
+                              : `Start chatting in ${activeConv.title}`}
+                          </p>
+                          <p>
+                            {starredOnly
+                              ? 'Star any special photo, quote, or message to bookmark it here.'
+                              : 'Tap a quick icebreaker below or drop a photo directly into the prompt box.'}
+                          </p>
+                        </motion.div>
+                        {!starredOnly && !composerLocked && (
+                          <div className="flex flex-wrap items-center justify-center gap-2 max-w-md">
+                            {[
+                              '👋 Hey everyone! How is everyone doing?',
+                              '📸 Sharing a quick family update!',
+                              '🎂 Let’s plan for upcoming family birthdays!',
+                            ].map((starter) => (
+                              <SpotlightCard
+                                key={starter}
+                                spotlightColor="rgba(16, 185, 129, 0.2)"
+                                className="rounded-full bg-white/90 dark:bg-[#1F2023] border border-slate-200/80 dark:border-white/10 shadow-sm"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleDraftChange(starter)}
+                                  className="px-3.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                                >
+                                  {starter}
+                                </button>
+                              </SpotlightCard>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       visibleMessages.map((msg, idx) => {
@@ -1891,9 +2130,34 @@ export default function FamilyChatDrawer({
                               </div>
                             )}
 
-                            <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} group relative`}>
+                            <motion.div
+                              initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                              onMouseEnter={() => setHoveredMsgId(msg._id)}
+                              onMouseLeave={() => setHoveredMsgId((cur) => (cur === msg._id ? null : cur))}
+                              className={`flex ${isOwn ? 'justify-end' : 'justify-start'} group relative`}
+                            >
+                              {/* Floating 21st.dev Quick-Reaction Emoji Dock on Desktop Hover */}
+                              <AnimatePresence>
+                                {hoveredMsgId === msg._id && !msg.deletedForEveryone && activeMenuMsgId !== msg._id && (
+                                  <div
+                                    className={`hidden sm:block absolute -top-9 z-30 ${
+                                      isOwn ? 'right-1' : 'left-1'
+                                    }`}
+                                  >
+                                    <ClickSpark sparkColor="#10b981">
+                                      <FloatingEmojiDock
+                                        emojis={QUICK_EMOJIS.slice(0, 6)}
+                                        onPick={(em) => handleReact(msg._id, em)}
+                                      />
+                                    </ClickSpark>
+                                  </div>
+                                )}
+                              </AnimatePresence>
+
                               <div
-                                className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 shadow-sm text-xs leading-relaxed ${
+                                className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 shadow-sm transition-shadow hover:shadow-md text-xs leading-relaxed ${
                                   isOwn
                                     ? 'bg-[#d9fdd3] dark:bg-[#005c4b] text-slate-900 dark:text-slate-100 rounded-tr-sm'
                                     : 'bg-white dark:bg-[#202c33] text-slate-900 dark:text-slate-100 rounded-tl-sm'
@@ -1960,30 +2224,31 @@ export default function FamilyChatDrawer({
                                               const votedByMe = votes.some((v) => v.toString() === currentUserId);
                                               const pct = totalVotes > 0 ? Math.round((votes.length / totalVotes) * 100) : 0;
                                               return (
-                                                <button
-                                                  key={opt.id}
-                                                  type="button"
-                                                  onClick={() => handleVotePoll(msg._id, opt.id)}
-                                                  className={`w-full relative overflow-hidden rounded-xl border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
-                                                    votedByMe
-                                                      ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/50'
-                                                      : 'border-black/10 dark:border-white/15 bg-white/60 dark:bg-black/20 hover:bg-white/90'
-                                                  }`}
-                                                >
-                                                  <div
-                                                    className="absolute inset-y-0 left-0 bg-emerald-500/20 dark:bg-emerald-400/20 transition-all duration-300"
-                                                    style={{ width: `${pct}%` }}
-                                                  />
-                                                  <div className="relative flex items-center justify-between gap-2 text-[11px] font-semibold">
-                                                    <span className="flex items-center gap-1.5 truncate">
-                                                      {votedByMe && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300 shrink-0" />}
-                                                      <span className="truncate">{opt.text}</span>
-                                                    </span>
-                                                    <span className="text-[10px] opacity-80 shrink-0">
-                                                      {votes.length} ({pct}%)
-                                                    </span>
-                                                  </div>
-                                                </button>
+                                                <ClickSpark key={opt.id} className="w-full" sparkColor="#10b981">
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleVotePoll(msg._id, opt.id)}
+                                                    className={`w-full relative overflow-hidden rounded-xl border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                                                      votedByMe
+                                                        ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/50'
+                                                        : 'border-black/10 dark:border-white/15 bg-white/60 dark:bg-black/20 hover:bg-white/90'
+                                                    }`}
+                                                  >
+                                                    <div
+                                                      className="absolute inset-y-0 left-0 bg-emerald-500/20 dark:bg-emerald-400/20 transition-all duration-300"
+                                                      style={{ width: `${pct}%` }}
+                                                    />
+                                                    <div className="relative flex items-center justify-between gap-2 text-[11px] font-semibold">
+                                                      <span className="flex items-center gap-1.5 truncate">
+                                                        {votedByMe && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300 shrink-0" />}
+                                                        <span className="truncate">{opt.text}</span>
+                                                      </span>
+                                                      <span className="text-[10px] opacity-80 shrink-0">
+                                                        {votes.length} ({pct}%)
+                                                      </span>
+                                                    </div>
+                                                  </button>
+                                                </ClickSpark>
                                               );
                                             })}
                                           </div>
@@ -2019,15 +2284,19 @@ export default function FamilyChatDrawer({
                                 {Object.keys(reactionCounts).length > 0 && (
                                   <div className="flex flex-wrap gap-1 mt-1 -mb-1">
                                     {Object.entries(reactionCounts).map(([emoji, count]) => (
-                                      <button
-                                        key={emoji}
-                                        type="button"
-                                        onClick={() => handleReact(msg._id, emoji)}
-                                        className="px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] shadow-sm flex items-center gap-0.5 cursor-pointer"
-                                      >
-                                        <span>{emoji}</span>
-                                        {count > 1 && <span className="text-[10px] font-bold">{count}</span>}
-                                      </button>
+                                      <ClickSpark key={emoji} sparkColor="#10b981">
+                                        <motion.button
+                                          type="button"
+                                          initial={{ scale: 0.7 }}
+                                          animate={{ scale: 1 }}
+                                          whileTap={{ scale: 0.85 }}
+                                          onClick={() => handleReact(msg._id, emoji)}
+                                          className="px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] shadow-sm flex items-center gap-0.5 cursor-pointer"
+                                        >
+                                          <span>{emoji}</span>
+                                          {count > 1 && <span className="text-[10px] font-bold">{count}</span>}
+                                        </motion.button>
+                                      </ClickSpark>
                                     ))}
                                   </div>
                                 )}
@@ -2149,7 +2418,7 @@ export default function FamilyChatDrawer({
                                   </div>
                                 )}
                               </div>
-                            </div>
+                            </motion.div>
                           </React.Fragment>
                         );
                       })
@@ -2279,38 +2548,37 @@ export default function FamilyChatDrawer({
                     </div>
                   )}
 
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handlePickPhoto}
-                    className="hidden"
-                  />
-
-                  <ChatPromptBox
-                    draft={draft}
-                    onDraftChange={handleDraftChange}
-                    onSendText={handleSendText}
-                    sending={sending}
+                  <PromptInputBox
+                    value={draft}
+                    onChange={handleDraftChange}
+                    onSend={handlePromptSend}
+                    isLoading={sending}
                     composerLocked={composerLocked}
                     isRecording={isRecording}
                     recordingSec={recordingSec}
                     formatDuration={formatDuration}
                     onStartRecording={startVoiceRecording}
                     onFinishRecording={finishVoiceRecording}
-                    onPickPhotoClick={() => fileInputRef.current?.click()}
                     showEmojiComposer={showEmojiComposer}
                     onToggleEmoji={() => setShowEmojiComposer((prev) => !prev)}
                     showEventPicker={showEventPicker}
                     onToggleEventPicker={() => setShowEventPicker((prev) => !prev)}
                     onOpenPollModal={() => setShowPollModal(true)}
+                    onQuickMention={
+                      activeConv?.type === 'family'
+                        ? () =>
+                            handleDraftChange(
+                              draft && !draft.endsWith(' ') ? `${draft} @` : `${draft}@`
+                            )
+                        : undefined
+                    }
                   />
                 </>
               )}
             </section>
           </>
         )}
-      </div>
+      </motion.div>
 
       {/* Photo Lightbox */}
       {lightboxImage && (
@@ -2519,8 +2787,9 @@ export default function FamilyChatDrawer({
           </form>
         </div>
       )}
-    </div>
+    </motion.div>
       )}
+      </AnimatePresence>
 
       {/* 1-on-1 WebRTC Voice / Video Call Overlay (active anywhere on /tree) */}
       <CallOverlay

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, UserPlus, Heart, Users, Link2, Search, Check, AlertTriangle } from 'lucide-react';
 import { formatChildOrder, formatLifespan } from '../../utils/utils.js';
+import { SlidingTabs } from '../ui/MicroInteractions.jsx';
 
 export default function QuickAddModal({
   isOpen,
@@ -160,27 +161,26 @@ export default function QuickAddModal({
 
           {/* Create New vs Link Existing Tab Switcher */}
           {mode !== 'root' && allMembers.filter(m => !m.isDeleted && m.id !== targetMember?.id).length > 0 && (
-            <div className="grid grid-cols-2 gap-1.5 mt-4 p-1 rounded-xl bg-white/10">
-              <button
-                type="button"
-                onClick={() => setTab('create')}
-                className={`py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  tab === 'create' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Create New</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('link')}
-                className={`py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  tab === 'link' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                <span>Link Existing</span>
-              </button>
+            <div className="mt-4">
+              <SlidingTabs
+                layoutId="quick-add-tabs"
+                variant="glassicDark"
+                fullWidth
+                activeTab={tab}
+                onChange={setTab}
+                tabs={[
+                  {
+                    id: 'create',
+                    label: 'Create New',
+                    icon: <UserPlus className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    id: 'link',
+                    label: 'Link Existing',
+                    icon: <Link2 className="w-3.5 h-3.5" />,
+                  },
+                ]}
+              />
             </div>
           )}
         </div>

@@ -67,7 +67,7 @@ export default function LandingPage() {
       <header
         className={`fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300 ${
           scrolled
-            ? 'bg-white/80 dark:bg-black/[0.12] backdrop-blur-md border-b border-slate-200/80 dark:border-white/[0.06] shadow-sm dark:shadow-none py-3'
+            ? 'glassic-floating-bar !border-x-0 !border-t-0 py-3'
             : 'bg-transparent backdrop-blur-sm border-b border-transparent hover:border-slate-200/40 dark:hover:border-white/[0.04] py-3.5 sm:py-4'
         }`}
       >

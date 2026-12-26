@@ -20,6 +20,7 @@ import {
   buildWhatsAppWishUrl,
   downloadMilestoneICS,
 } from '../../utils/notifications.js';
+import { SlidingTabs } from '../ui/MicroInteractions.jsx';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -190,36 +191,31 @@ export default function MilestonesDrawer({
 
         {/* Filter Pills & Notification Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 mt-4">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setFilter('upcoming')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filter === 'upcoming'
-                  ? 'bg-white text-orange-700 shadow-sm'
-                  : 'bg-white/15 text-white hover:bg-white/25'
-              }`}
-            >
-              Next 60 Days ({allMilestones.filter(i => i.daysUntil <= 60).length})
-            </button>
-            <button
-              onClick={() => setFilter('all')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                filter === 'all'
-                  ? 'bg-white text-orange-700 shadow-sm'
-                  : 'bg-white/15 text-white hover:bg-white/25'
-              }`}
-            >
-              All Dates ({allMilestones.length})
-            </button>
-          </div>
+          <SlidingTabs
+            layoutId="milestones-filter-tabs"
+            variant="glassicDark"
+            size="sm"
+            activeTab={filter}
+            onChange={setFilter}
+            tabs={[
+              {
+                id: 'upcoming',
+                label: `Next 60 Days (${allMilestones.filter(i => i.daysUntil <= 60).length})`,
+              },
+              {
+                id: 'all',
+                label: `All Dates (${allMilestones.length})`,
+              },
+            ]}
+          />
 
           <button
             onClick={handleToggleAlerts}
             title={permissionState === 'denied' ? 'Notifications blocked in browser settings' : 'Toggle important date alerts'}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all backdrop-blur-md ${
               alertsEnabled && permissionState === 'granted'
                 ? 'bg-emerald-400/25 text-white border border-emerald-200/50'
-                : 'bg-white/15 text-white/95 hover:bg-white/25 border border-white/20'
+                : 'glassic-tab-track-dark text-white/95 hover:bg-white/25'
             }`}
           >
             {alertsEnabled && permissionState === 'granted' ? (

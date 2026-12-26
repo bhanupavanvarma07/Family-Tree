@@ -39,6 +39,7 @@ import FamilySwitcher from './FamilySwitcher.jsx';
 import Dock from '../dock/Dock.jsx';
 import AnimatedThemeToggler from '../ui/animated-theme-toggler.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { SlidingTabs } from '../ui/MicroInteractions.jsx';
 
 export default function TreeControls({
   direction,
@@ -387,7 +388,7 @@ export default function TreeControls({
       {/* Top Floating App Bar — responsive for both desktop and small mobile screens */}
       <div
         ref={headerRef}
-        className="fixed top-[max(0.625rem,env(safe-area-inset-top))] sm:top-4 left-2.5 right-2.5 sm:left-4 sm:right-4 z-20 flex items-center justify-between gap-2 sm:gap-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_25px_rgba(0,0,0,0.4)] pointer-events-auto transition-colors"
+        className="fixed top-[max(0.625rem,env(safe-area-inset-top))] sm:top-4 left-2.5 right-2.5 sm:left-4 sm:right-4 z-20 flex items-center justify-between gap-2 sm:gap-4 glassic-floating-bar px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl pointer-events-auto transition-colors"
       >
         {/* Left: Branding, Family Switcher & Desktop Code/Stats */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -491,27 +492,19 @@ export default function TreeControls({
               </span>
             </span>
             {onChangeBranchFilter && (
-              <div className="flex items-center gap-0.5 bg-indigo-950/70 p-0.5 rounded-lg border border-indigo-700/50">
-                {[
+              <SlidingTabs
+                layoutId="desktop-branch-tabs"
+                variant="glassicDark"
+                size="sm"
+                activeTab={branchFilter}
+                onChange={onChangeBranchFilter}
+                tabs={[
                   { id: 'immediate', label: 'Near' },
                   { id: 'ancestors', label: 'Ancestors' },
                   { id: 'descendants', label: 'Descendants' },
                   { id: 'bloodline', label: 'Bloodline' },
-                ].map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeBranchFilter(opt.id)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                      branchFilter === opt.id
-                        ? 'bg-white text-indigo-900 shadow-sm'
-                        : 'text-indigo-200 hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                ]}
+              />
             )}
             <button
               onClick={onResetFocus}
@@ -897,7 +890,7 @@ export default function TreeControls({
       </div>
 
       {/* Mobile Bottom Action Bar (< md) — 5 crisp touch targets, never overflows or collides */}
-      <div className="md:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-1.25rem)] max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_10px_35px_rgba(0,0,0,0.15)] px-1.5 py-1.5 flex items-center justify-around gap-1 pointer-events-auto">
+      <div className="md:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-1.25rem)] max-w-md glassic-floating-bar rounded-2xl px-1.5 py-1.5 flex items-center justify-around gap-1 pointer-events-auto">
         {canEdit ? (
           <button
             type="button"

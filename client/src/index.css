@@ -248,6 +248,121 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
 }
 
+/* ==========================================================================
+   Glassic Gradient Tabs & Floating Navigation Bars
+   ========================================================================== */
+
+.glassic-tab-track {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(238, 242, 255, 0.62) 52%,
+    rgba(236, 253, 245, 0.64) 100%
+  );
+  backdrop-filter: blur(18px) saturate(185%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    0 4px 16px -4px rgba(15, 23, 42, 0.08);
+}
+
+.dark .glassic-tab-track {
+  background: linear-gradient(
+    135deg,
+    rgba(30, 41, 59, 0.72) 0%,
+    rgba(15, 23, 42, 0.68) 100%
+  );
+  backdrop-filter: blur(18px) saturate(185%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.16),
+    0 6px 20px -4px rgba(0, 0, 0, 0.5);
+}
+
+.glassic-tab-track-dark {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    0 4px 16px -2px rgba(0, 0, 0, 0.24);
+}
+
+.glassic-tab-pill {
+  background: linear-gradient(
+    135deg,
+    rgba(99, 102, 241, 0.94) 0%,
+    rgba(79, 70, 229, 0.9) 52%,
+    rgba(16, 185, 129, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 4px 14px -2px rgba(79, 70, 229, 0.36);
+}
+
+.glassic-tab-pill-emerald {
+  background: linear-gradient(
+    135deg,
+    rgba(16, 185, 129, 0.95) 0%,
+    rgba(20, 184, 166, 0.92) 55%,
+    rgba(6, 182, 212, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 4px 14px -2px rgba(16, 185, 129, 0.36);
+}
+
+.glassic-tab-pill-light {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(241, 245, 249, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    0 4px 12px -2px rgba(15, 23, 42, 0.14);
+}
+
+.glassic-floating-bar {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(248, 250, 252, 0.74) 52%,
+    rgba(238, 242, 255, 0.78) 100%
+  );
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    0 10px 30px -8px rgba(15, 23, 42, 0.12);
+}
+
+.dark .glassic-floating-bar {
+  background: linear-gradient(
+    135deg,
+    rgba(15, 23, 42, 0.84) 0%,
+    rgba(17, 24, 39, 0.74) 55%,
+    rgba(30, 41, 59, 0.78) 100%
+  );
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.16),
+    0 14px 36px -8px rgba(0, 0, 0, 0.6);
+}
+
 /* Respect OS-level reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   html {
