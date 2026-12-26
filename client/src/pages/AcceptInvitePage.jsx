@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { CheckCircle2, AlertCircle, Loader2, ArrowRight, Shield } from 'lucide-react';
+import { AlertCircle, ArrowRight, Shield } from 'lucide-react';
 import { invitationAPI } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usePageSeo } from '../utils/usePageSeo.js';
+import { KineticRingSpinner, SpringCheck } from '../components/ui/MicroInteractions.jsx';
 
 export default function AcceptInvitePage() {
   usePageSeo({
@@ -69,8 +70,8 @@ export default function AcceptInvitePage() {
         </Link>
 
         {status === 'verifying' && (
-          <div className="py-8 space-y-3">
-            <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
+          <div className="py-8 flex flex-col items-center gap-3">
+            <KineticRingSpinner size={34} colorClass="text-indigo-600 dark:text-indigo-400" />
             <p className="text-xs text-slate-500 font-medium">Verifying invitation link...</p>
           </div>
         )}
@@ -142,7 +143,7 @@ export default function AcceptInvitePage() {
               >
                 {status === 'accepting' ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <KineticRingSpinner size={16} colorClass="text-white" />
                     <span>Joining Tree...</span>
                   </>
                 ) : (
@@ -158,7 +159,7 @@ export default function AcceptInvitePage() {
 
         {status === 'accepted' && (
           <div className="py-6 space-y-3">
-            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+            <SpringCheck size={48} className="text-emerald-500 mx-auto" />
             <h2 className="text-lg font-bold">Welcome to the Family!</h2>
             <p className="text-xs text-slate-500">Redirecting you to the tree canvas...</p>
           </div>

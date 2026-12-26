@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useId } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 
 /**
  * React Bits-inspired Squish Switch:
@@ -171,5 +171,200 @@ export function TypingDotsPill({ namesText = 'Typing' }) {
       </span>
       <span className="font-medium truncate max-w-[180px]">{namesText}</span>
     </motion.div>
+  );
+}
+
+/**
+ * 21st.dev-inspired Kinetic Split-Arc Ring Spinner:
+ * Dual precision arcs with breathing dash sweep and crisp rounded stroke caps.
+ */
+export function KineticRingSpinner({
+  size = 18,
+  colorClass = 'text-emerald-500',
+  trackClass = 'opacity-20',
+}) {
+  const prefersReduced = useReducedMotion();
+
+  return (
+    <span
+      role="status"
+      aria-label="Loading"
+      className={`inline-flex items-center justify-center shrink-0 ${colorClass}`}
+      style={{ width: size, height: size }}
+    >
+      <motion.svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        animate={prefersReduced ? undefined : { rotate: 360 }}
+        transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          className={trackClass}
+        />
+        <motion.circle
+          cx="12"
+          cy="12"
+          r="9"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray="36 56"
+          animate={
+            prefersReduced
+              ? undefined
+              : {
+                  strokeDasharray: ['16 56', '40 56', '16 56'],
+                  strokeDashoffset: [0, -14, -56],
+                }
+          }
+          transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      </motion.svg>
+    </span>
+  );
+}
+
+/**
+ * 21st.dev App-inspired 4-bar rhythmic Wave / Sync Loader.
+ */
+export function WaveBarSpinner({
+  size = 'md', // 'sm' | 'md'
+  colorClass = 'bg-emerald-500',
+  className = '',
+}) {
+  const prefersReduced = useReducedMotion();
+  const dims =
+    size === 'sm'
+      ? { bar: 'w-[2.5px]', heights: [5, 13, 6] }
+      : { bar: 'w-[3px]', heights: [7, 18, 8] };
+
+  return (
+    <span
+      role="status"
+      aria-label="Loading"
+      className={`inline-flex items-center gap-[3px] shrink-0 ${className}`}
+      style={{ height: size === 'sm' ? 14 : 20 }}
+    >
+      {[0, 1, 2, 3].map((i) => (
+        <motion.span
+          key={i}
+          className={`${dims.bar} rounded-full ${colorClass}`}
+          animate={
+            prefersReduced
+              ? { height: dims.heights[1] * 0.65 }
+              : { height: dims.heights, opacity: [0.55, 1, 0.55] }
+          }
+          transition={{
+            duration: 0.72,
+            repeat: Infinity,
+            delay: i * 0.11,
+            ease: 'easeInOut',
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Unique F@milyTree Orbital Heritage Loader (21st.dev spinner-loaders style):
+ * Counter-rotating heritage orbit rings, satellite family-node dots, and pulsing tree emblem.
+ */
+export function HeritageOrbitalLoader({
+  label = 'Loading F@milyTree...',
+  sublabel = '',
+  compact = false,
+}) {
+  const prefersReduced = useReducedMotion();
+  const gradId = useId();
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`flex flex-col items-center justify-center select-none font-['Plus_Jakarta_Sans',sans-serif] ${
+        compact ? 'py-6' : 'w-screen h-screen bg-slate-50 dark:bg-slate-950'
+      }`}
+    >
+      <div className="relative flex items-center justify-center w-24 h-24">
+        {/* Soft ambient radial halo */}
+        <motion.div
+          animate={
+            prefersReduced
+              ? undefined
+              : { scale: [0.92, 1.08, 0.92], opacity: [0.35, 0.65, 0.35] }
+          }
+          transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+          className="absolute inset-1 rounded-full bg-gradient-to-tr from-emerald-500/20 via-teal-400/15 to-indigo-500/20 blur-md"
+        />
+
+        {/* Outer Orbital Ring with two satellite family nodes */}
+        <motion.div
+          animate={prefersReduced ? undefined : { rotate: 360 }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'linear' }}
+          className="absolute inset-0 rounded-full border border-emerald-500/25 dark:border-emerald-400/20"
+        >
+          <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 shadow-md shadow-emerald-500/40" />
+          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-indigo-500 shadow-sm shadow-indigo-500/40" />
+        </motion.div>
+
+        {/* Inner Counter-Rotating Kinetic Arc */}
+        <motion.svg
+          width="70"
+          height="70"
+          viewBox="0 0 70 70"
+          fill="none"
+          className="absolute"
+          animate={prefersReduced ? undefined : { rotate: -360 }}
+          transition={{ duration: 2.1, repeat: Infinity, ease: 'linear' }}
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#10b981" />
+              <stop offset="55%" stopColor="#14b8a6" />
+              <stop offset="100%" stopColor="#6366f1" />
+            </linearGradient>
+          </defs>
+          <circle
+            cx="35"
+            cy="35"
+            r="30"
+            stroke={`url(#${gradId})`}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeDasharray="62 128"
+          />
+        </motion.svg>
+
+        {/* Center Pulsing F@milyTree Core */}
+        <motion.div
+          animate={prefersReduced ? undefined : { scale: [0.96, 1.05, 0.96] }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+          className="relative z-10 w-11 h-11 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 shadow-lg flex items-center justify-center text-xl"
+        >
+          🌳
+        </motion.div>
+      </div>
+
+      <div className="mt-4 text-center space-y-1">
+        <div className="flex items-center justify-center gap-2">
+          <span className="font-bold text-sm text-slate-800 dark:text-slate-100 tracking-tight">
+            {label}
+          </span>
+        </div>
+        {sublabel && (
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {sublabel}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

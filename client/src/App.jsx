@@ -4,6 +4,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import ProtectedRoute from './components/auth/ProtectedRoute.jsx';
+import { HeritageOrbitalLoader } from './components/ui/MicroInteractions.jsx';
 
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
@@ -16,17 +17,10 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 function PageFallback() {
   return (
-    <div className="w-screen h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 font-['Plus_Jakarta_Sans',sans-serif]">
-      <div className="flex items-center gap-2.5 animate-pulse select-none">
-        <span className="text-3xl">🌳</span>
-        <span className="font-bold text-3xl text-slate-900 dark:text-white tracking-tight">
-          F@milyTree
-        </span>
-      </div>
-      <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
-        Loading workspace...
-      </p>
-    </div>
+    <HeritageOrbitalLoader
+      label="F@milyTree"
+      sublabel="Preparing your heritage workspace..."
+    />
   );
 }
 

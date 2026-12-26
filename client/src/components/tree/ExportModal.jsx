@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { exportTreeAsPNG, exportTreeAsSVG, exportTreeAsPDF } from '../../utils/exportTree.js';
-import { SlidingTabs, SquishSwitch, SpringCheck } from '../ui/MicroInteractions.jsx';
+import { SlidingTabs, SquishSwitch, SpringCheck, KineticRingSpinner, WaveBarSpinner } from '../ui/MicroInteractions.jsx';
 import {
   exportFamilyToJSON,
   exportFamilyToGEDCOM,
@@ -373,7 +373,7 @@ export default function ExportModal({
                         onClick={handleConfirmImport}
                         className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
-                        {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        {isImporting ? <KineticRingSpinner size={16} colorClass="text-white" /> : <Upload className="w-4 h-4" />}
                         <span>{isImporting ? 'Importing...' : 'Add Members to Current Tree'}</span>
                       </button>
                     </div>
@@ -384,8 +384,8 @@ export default function ExportModal({
           )}
 
           {isExporting && (
-            <div className="flex items-center justify-center gap-2 pt-2 text-indigo-600 dark:text-indigo-400 font-semibold">
-              <Loader2 className="w-4 h-4 animate-spin" />
+            <div className="flex items-center justify-center gap-2.5 pt-2 text-indigo-600 dark:text-indigo-400 font-semibold">
+              <WaveBarSpinner size="sm" colorClass="bg-indigo-500" />
               <span>Rendering full tree...</span>
             </div>
           )}
