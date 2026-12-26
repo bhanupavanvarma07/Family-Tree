@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Focus } from 'lucide-react';
 import { cn } from '../../utils/utils.js';
 import MemberCardContent from './MemberCardContent.jsx';
 
@@ -12,6 +12,7 @@ function MemberCardNode({ data, selected }) {
   const canEdit = data.canEdit !== false;
   const isPathHighlighted = Boolean(data.isPathHighlighted);
   const isPathDimmed = Boolean(data.isPathDimmed);
+  const isFocusedAnchor = Boolean(data.focusMemberId && data.focusMemberId === data.id);
 
   const handleQuickAddClick = (e, mode) => {
     e.stopPropagation();
@@ -34,9 +35,11 @@ function MemberCardNode({ data, selected }) {
         'shadow-[0_2px_8px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)] hover:shadow-[0_10px_25px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)]',
         isPathHighlighted
           ? 'border-amber-500 ring-4 ring-amber-400/35 shadow-amber-500/20'
-          : isMemberSelected
-            ? 'border-indigo-600 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
-            : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+          : isFocusedAnchor
+            ? 'border-emerald-500 ring-4 ring-emerald-500/25 shadow-emerald-500/20'
+            : isMemberSelected
+              ? 'border-indigo-600 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
+              : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
         isPathDimmed && 'opacity-35',
         isDeceased && 'bg-slate-50/70 dark:bg-slate-900/60'
       )}
@@ -66,6 +69,14 @@ function MemberCardNode({ data, selected }) {
       />
 
       <MemberCardContent member={data} privacyMode={data.privacyMode} />
+
+      {/* Active Focus Anchor Badge */}
+      {isFocusedAnchor && (
+        <span className="absolute -top-2.5 right-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[9px] font-bold shadow-md">
+          <Focus className="w-2.5 h-2.5" />
+          <span>Focused</span>
+        </span>
+      )}
 
       {/* Single-Parent Collapsible Indicator */}
       {data.hasSingleParentChildren && (

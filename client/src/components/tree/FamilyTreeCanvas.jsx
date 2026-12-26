@@ -19,6 +19,7 @@ import UnionDetailsModal from '../unions/UnionDetailsModal.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import QuickAddModal from './QuickAddModal.jsx';
 import TreeControls from './TreeControls.jsx';
+import FocusControlBar from './FocusControlBar.jsx';
 import TrashArchiveDrawer from './TrashArchiveDrawer.jsx';
 import FamilyStatsModal from './FamilyStatsModal.jsx';
 import ExportModal from './ExportModal.jsx';
@@ -492,9 +493,14 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       });
 
       // Active custom positions (from override, state, or localStorage)
+      // When Focus View is active, skip full-tree custom coordinates so the focused branch is always centered cleanly
       const famId = data.familyInfo?._id || data.familyInfo?.id || 'default';
-      let activePositions = positionsOverride !== null ? positionsOverride : customPositions;
-      if (positionsOverride === null && Object.keys(activePositions).length === 0) {
+      let activePositions = focusId
+        ? {}
+        : positionsOverride !== null
+          ? positionsOverride
+          : customPositions;
+      if (!focusId && positionsOverride === null && Object.keys(activePositions).length === 0) {
         activePositions = loadSavedPositions(famId, dir);
       }
 
@@ -511,6 +517,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               ...node.data,
               privacyMode: privMode,
               canEdit: editAllowed,
+              focusMemberId: focusId,
+              onFocusMember: handleFocusMember,
               onSelectMember: handleSelectMember,
               onSelectUnion: handleSelectUnion,
               onQuickAdd: handleTriggerQuickAdd,
@@ -526,6 +534,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
               ...node.data,
               privacyMode: privMode,
               canEdit: editAllowed,
+              focusMemberId: focusId,
+              onFocusMember: handleFocusMember,
               onQuickAdd: handleTriggerQuickAdd,
               onToggleCollapse: handleToggleCollapseMember,
             },
@@ -982,6 +992,20 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     refreshLayout(direction, focusMemberId, familyData, collapsedUnionIds, collapsedMemberIds, effectivePrivacyMode, dirPositions, canEdit, branchFilter);
   }, [direction, focusMemberId, branchFilter, collapsedUnionIds, collapsedMemberIds, effectivePrivacyMode, canEdit]);
 
+  // Smoothly auto-frame focused subtree whenever focus person or scope changes
+  const prevFocusRef = useRef(null);
+  useEffect(() => {
+    const prev = prevFocusRef.current;
+    prevFocusRef.current = focusMemberId;
+    if (focusMemberId || (prev && !focusMemberId)) {
+      const timer = setTimeout(() => {
+        reactFlow.fitView({ padding: focusMemberId ? 0.25 : 0.2, duration: 550 });
+      }, 90);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [focusMemberId, branchFilter, reactFlow]);
+
   // Global Cmd+K / Ctrl+K shortcut to open Command Palette search
   useEffect(() => {
     const handleGlobalKey = (e) => {
@@ -1096,15 +1120,36 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
   // Focus on member
   const handleFocusMember = useCallback((memberId) => {
+    if (!memberId) return;
     setFocusMemberId(memberId);
     setSelectedMember(null);
-  }, []);
+    const m = familyData.members.find(x => x.id === memberId);
+    if (m) {
+      showToast(`🎯 Focused on ${m.firstName} — switch scopes above`);
+    }
+  }, [familyData.members, showToast]);
 
   // Reset focus mode
   const handleResetFocus = useCallback(() => {
     setFocusMemberId(null);
     setBranchFilter('immediate');
-  }, []);
+    showToast('Returned to full family tree.');
+  }, [showToast]);
+
+  // Quick toggle from Dock / Mobile menu
+  const handleToggleQuickFocus = useCallback(() => {
+    if (focusMemberId) {
+      handleResetFocus();
+      return;
+    }
+    const targetId =
+      selectedMember?.id ||
+      familyData.members.find(m => !m.isDeleted && m.userId)?.id ||
+      familyData.members.find(m => !m.isDeleted)?.id;
+    if (targetId) {
+      handleFocusMember(targetId);
+    }
+  }, [focusMemberId, selectedMember, familyData.members, handleFocusMember, handleResetFocus]);
 
   // Search Spotlight Selection (supports both single MemberCardNode and combined CoupleCardNode)
   const handleSelectFromSearch = useCallback((member) => {
@@ -2079,6 +2124,19 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     return familyData.members.filter(m => !m.isDeleted);
   }, [familyData.members]);
 
+  const focusedVisibleCount = useMemo(() => {
+    if (!focusMemberId) return activeMembersList.length;
+    const ids = new Set();
+    nodes.forEach(n => {
+      if (n.type === 'memberNode') ids.add(n.id);
+      else if (n.type === 'coupleNode') {
+        if (n.data?.partner1?.id) ids.add(n.data.partner1.id);
+        if (n.data?.partner2?.id) ids.add(n.data.partner2.id);
+      }
+    });
+    return ids.size;
+  }, [focusMemberId, nodes, activeMembersList.length]);
+
   const archivedMembersList = useMemo(() => {
     return familyData.members.filter(m => m.isDeleted);
   }, [familyData.members]);
@@ -2336,7 +2394,24 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onOpenChat={() => setIsChatOpen(true)}
         unreadChatCount={unreadChatCount}
         onlineContacts={onlineContacts}
+        onToggleQuickFocus={handleToggleQuickFocus}
         onNotify={showToast}
+      />
+
+      {/* Interactive Glassic Focus View Studio Bar (Desktop + Mobile) */}
+      <FocusControlBar
+        focusMember={focusedMemberObj}
+        branchFilter={branchFilter}
+        onChangeBranchFilter={setBranchFilter}
+        onSelectFocusMember={handleFocusMember}
+        onOpenProfile={(m) => setSelectedMember(m)}
+        onFitView={() => reactFlow.fitView({ padding: 0.25, duration: 500 })}
+        onResetFocus={handleResetFocus}
+        allMembers={familyData.members}
+        unions={familyData.unions}
+        relationships={familyData.relationships}
+        visibleMemberCount={focusedVisibleCount}
+        totalMemberCount={activeMembersList.length}
       />
 
       {/* Highlighted Relationship Path Banner */}
@@ -2468,6 +2543,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         privacyMode={effectivePrivacyMode}
         isOpen={Boolean(selectedMember)}
         onClose={() => setSelectedMember(null)}
+        onSelectMember={(m) => setSelectedMember(m)}
         onFocusMember={handleFocusMember}
         onClaimProfile={handleClaimProfile}
         onQuickAdd={handleTriggerQuickAdd}
@@ -2666,6 +2742,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onClose={() => setIsSearchOpen(false)}
         members={activeMembersList}
         onSelectMember={handleSelectFromSearch}
+        onFocusMember={handleFocusMember}
       />
 
       {/* Quick Add / Link Existing Modal */}

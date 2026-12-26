@@ -33,6 +33,7 @@ import {
   Inbox,
   Smartphone,
   MessageCircle,
+  Focus,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FamilySwitcher from './FamilySwitcher.jsx';
@@ -91,6 +92,7 @@ export default function TreeControls({
   onOpenChat,
   unreadChatCount = 0,
   onlineContacts = [],
+  onToggleQuickFocus,
   onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
@@ -231,6 +233,16 @@ export default function TreeControls({
         label: 'Center on My Profile',
         onClick: onCenterOnMe,
       },
+      ...(onToggleQuickFocus
+        ? [
+            {
+              icon: <Focus className="w-5 h-5 text-emerald-600" />,
+              label: focusMember ? 'Exit Focus View' : 'Focus Branch View',
+              onClick: onToggleQuickFocus,
+              active: Boolean(focusMember),
+            },
+          ]
+        : []),
       {
         icon: <HelpCircle className="w-5 h-5 text-slate-500" />,
         label: 'Tree Legend',
@@ -264,6 +276,8 @@ export default function TreeControls({
     archivedCount,
     onOpenArchive,
     onCenterOnMe,
+    focusMember,
+    onToggleQuickFocus,
   ]);
 
   const mobileMoreActions = useMemo(() => {
@@ -314,6 +328,16 @@ export default function TreeControls({
         label: 'Center Me',
         onClick: onCenterOnMe,
       },
+      ...(onToggleQuickFocus
+        ? [
+            {
+              icon: <Focus className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+              label: focusMember ? 'Exit Focus' : 'Focus View',
+              onClick: onToggleQuickFocus,
+              active: Boolean(focusMember),
+            },
+          ]
+        : []),
       ...(!isActualViewerRole
         ? [
             {
@@ -364,6 +388,8 @@ export default function TreeControls({
     onTogglePrivacy,
     onOpenArchive,
     archivedCount,
+    focusMember,
+    onToggleQuickFocus,
   ]);
 
   const handleCopyFamilyCode = async () => {
@@ -481,39 +507,6 @@ export default function TreeControls({
             </div>
           </div>
         </div>
-
-        {/* Center: Focus Banner on Desktop lg+ */}
-        {focusMember && (
-          <div className="hidden lg:flex bg-indigo-900 text-white px-3 py-1 rounded-xl shadow border border-indigo-700/50 items-center gap-2 pointer-events-auto shrink-0 animate-in zoom-in-95">
-            <span className="text-xs font-semibold">
-              Focus:{' '}
-              <span className="underline decoration-indigo-400 font-bold">
-                {focusMember.firstName}
-              </span>
-            </span>
-            {onChangeBranchFilter && (
-              <SlidingTabs
-                layoutId="desktop-branch-tabs"
-                variant="glassicDark"
-                size="sm"
-                activeTab={branchFilter}
-                onChange={onChangeBranchFilter}
-                tabs={[
-                  { id: 'immediate', label: 'Near' },
-                  { id: 'ancestors', label: 'Ancestors' },
-                  { id: 'descendants', label: 'Descendants' },
-                  { id: 'bloodline', label: 'Bloodline' },
-                ]}
-              />
-            )}
-            <button
-              onClick={onResetFocus}
-              className="text-xs px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" /> Reset
-            </button>
-          </div>
-        )}
 
         {/* Right: Quick Action Buttons & Account */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

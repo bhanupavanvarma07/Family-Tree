@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { Heart, Sparkles, Plus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Heart, Sparkles, Plus, ChevronDown, ChevronUp, Focus } from 'lucide-react';
 import { cn } from '../../utils/utils.js';
 import MemberCardContent from './MemberCardContent.jsx';
 
@@ -20,6 +20,8 @@ function CoupleCardNode({ data, selected }) {
   const highlightedIds = data.highlightedMemberIds;
   const isP1Highlighted = Boolean(highlightedIds?.has(partner1.id));
   const isP2Highlighted = Boolean(highlightedIds?.has(partner2.id));
+  const isP1Focused = Boolean(data.focusMemberId && data.focusMemberId === partner1.id);
+  const isP2Focused = Boolean(data.focusMemberId && data.focusMemberId === partner2.id);
   const isPathHighlighted = isP1Highlighted || isP2Highlighted;
   const isPathDimmed = Boolean(data.isPathDimmed);
 
@@ -57,9 +59,11 @@ function CoupleCardNode({ data, selected }) {
         'shadow-[0_3px_12px_rgba(0,0,0,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_12px_28px_rgba(0,0,0,0.09)] dark:hover:shadow-[0_12px_34px_rgba(0,0,0,0.55)]',
         isPathHighlighted
           ? 'border-amber-500 ring-4 ring-amber-400/35 shadow-amber-500/20'
-          : isUnionSelected || isP1Selected || isP2Selected
-            ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
-            : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
+          : (isP1Focused || isP2Focused)
+            ? 'border-emerald-500 ring-4 ring-emerald-500/20 shadow-emerald-500/15'
+            : isUnionSelected || isP1Selected || isP2Selected
+              ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-indigo-500/10'
+              : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700',
         isPathDimmed && 'opacity-35'
       )}
     >
@@ -134,12 +138,21 @@ function CoupleCardNode({ data, selected }) {
             !partner1.isAlive && 'bg-slate-50/70 dark:bg-slate-900/60',
             isP1Highlighted
               ? 'bg-amber-50/70 dark:bg-amber-950/25 ring-2 ring-inset ring-amber-400/70'
-              : isP1Selected
-                ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
-                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
+              : isP1Focused
+                ? 'bg-emerald-50/60 dark:bg-emerald-950/25 ring-2 ring-inset ring-emerald-500/60'
+                : isP1Selected
+                  ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
+                  : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
           )}
         >
           <MemberCardContent member={partner1} privacyMode={privacyMode} compact />
+
+          {isP1Focused && (
+            <span className="absolute -top-3 left-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[9px] font-bold shadow-md">
+              <Focus className="w-2.5 h-2.5" />
+              <span>Focused</span>
+            </span>
+          )}
 
           {/* Hover + Parent for Partner 1 */}
           {canEdit && (
@@ -167,9 +180,11 @@ function CoupleCardNode({ data, selected }) {
             !partner2.isAlive && 'bg-slate-50/70 dark:bg-slate-900/60',
             isP2Highlighted
               ? 'bg-amber-50/70 dark:bg-amber-950/25 ring-2 ring-inset ring-amber-400/70'
-              : isP2Selected
-                ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
-                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
+              : isP2Focused
+                ? 'bg-emerald-50/60 dark:bg-emerald-950/25 ring-2 ring-inset ring-emerald-500/60'
+                : isP2Selected
+                  ? 'bg-indigo-50/60 dark:bg-indigo-950/25 ring-1 ring-inset ring-indigo-500/40'
+                  : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/35'
           )}
         >
           {!isVertical && (
@@ -181,6 +196,13 @@ function CoupleCardNode({ data, selected }) {
             />
           )}
           <MemberCardContent member={partner2} privacyMode={privacyMode} compact />
+
+          {isP2Focused && (
+            <span className="absolute -top-3 right-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[9px] font-bold shadow-md">
+              <Focus className="w-2.5 h-2.5" />
+              <span>Focused</span>
+            </span>
+          )}
 
           {/* Hover + Parent for Partner 2 */}
           {canEdit && (

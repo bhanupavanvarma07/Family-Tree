@@ -101,7 +101,7 @@ export function SlidingTabs({
             onClick={() => onChange?.(tab.id)}
             className={`relative ${fullWidth ? 'flex-1 justify-center' : ''} ${
               size === 'sm' ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-xs'
-            } rounded-lg font-bold transition-colors cursor-pointer select-none flex items-center gap-1.5 ${textCls}`}
+            } rounded-lg font-bold transition-colors cursor-pointer select-none flex items-center gap-1.5 whitespace-nowrap shrink-0 ${textCls}`}
           >
             {isActive && (
               <motion.span

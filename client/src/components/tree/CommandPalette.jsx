@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, User, MapPin, Briefcase, X, Sparkles } from 'lucide-react';
+import { Search, User, MapPin, Briefcase, X, Sparkles, Focus } from 'lucide-react';
 import { formatLifespan } from '../../utils/utils.js';
 
 export default function CommandPalette({
@@ -7,6 +7,7 @@ export default function CommandPalette({
   onClose,
   members,
   onSelectMember,
+  onFocusMember,
 }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -170,6 +171,22 @@ export default function CommandPalette({
                       <MapPin className="w-3 h-3" />
                       {member.location.split(',')[0]}
                     </span>
+                  )}
+
+                  {onFocusMember && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFocusMember(member.id);
+                        onClose();
+                      }}
+                      title={`Open Focus View centered on ${member.firstName}`}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-[10px] font-bold flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Focus className="w-3 h-3" />
+                      <span>Focus</span>
+                    </button>
                   )}
                 </div>
               );
