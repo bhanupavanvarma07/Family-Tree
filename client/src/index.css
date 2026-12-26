@@ -75,6 +75,12 @@ body {
   overflow-x: clip;
   overflow-y: auto;
   transition: background-color 0.25s ease, color 0.25s ease;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button, a, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
 }
 
 html.dark body {

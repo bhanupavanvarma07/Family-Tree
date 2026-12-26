@@ -43,6 +43,8 @@ import { connectChatSocket } from '../../services/socket.js';
 import { compressAlbumPhoto } from '../../utils/imageUtils.js';
 import { findRelationshipBetween } from '../../utils/relationshipFinder.js';
 import CallOverlay from './CallOverlay.jsx';
+import { AnimatePresence } from 'framer-motion';
+import { SquishSwitch, TypingDotsPill } from '../ui/MicroInteractions.jsx';
 import {
   getWebPushCapabilities,
   getActivePushSubscription,
@@ -1951,7 +1953,7 @@ export default function FamilyChatDrawer({
                                                   key={opt.id}
                                                   type="button"
                                                   onClick={() => handleVotePoll(msg._id, opt.id)}
-                                                  className={`w-full relative overflow-hidden rounded-xl border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                                                  className={`w-full relative overflow-hidden rounded-xl border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
                                                     votedByMe
                                                       ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/50'
                                                       : 'border-black/10 dark:border-white/15 bg-white/60 dark:bg-black/20 hover:bg-white/90'
@@ -2141,6 +2143,13 @@ export default function FamilyChatDrawer({
                         );
                       })
                     )}
+                    <AnimatePresence>
+                      {typingList.length > 0 && (
+                        <div className="flex justify-start pt-1">
+                          <TypingDotsPill namesText={typingList.slice(0, 2).join(', ')} />
+                        </div>
+                      )}
+                    </AnimatePresence>
                     <div ref={messagesEndRef} />
                   </div>
                   )}
@@ -2570,15 +2579,15 @@ export default function FamilyChatDrawer({
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
+            <div className="pt-0.5">
+              <SquishSwitch
+                size="sm"
                 checked={pollAllowMultiple}
-                onChange={(e) => setPollAllowMultiple(e.target.checked)}
-                className="rounded border-slate-300"
+                onChange={setPollAllowMultiple}
+                label="Allow multiple answers"
+                activeColor="bg-emerald-600"
               />
-              <span>Allow multiple answers</span>
-            </label>
+            </div>
 
             <div className="flex justify-end gap-2 pt-1">
               <button

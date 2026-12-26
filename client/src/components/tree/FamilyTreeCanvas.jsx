@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ReactFlow,
   Background,
@@ -2352,12 +2353,23 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       )}
 
       {/* Toast Notification for MongoDB persistence feedback */}
-      {toastMessage && (
-        <div className="fixed bottom-24 md:bottom-6 right-3 md:right-6 z-50 max-w-[calc(100vw-1.5rem)] bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-2.5 text-xs font-semibold animate-in slide-in-from-bottom-3 duration-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            title="Dismiss notification"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            className="fixed bottom-24 md:bottom-6 right-3 md:right-6 z-50 max-w-[calc(100vw-1.5rem)] bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-2.5 text-xs font-semibold cursor-pointer active:scale-95 text-left"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <span>{toastMessage}</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       {/* Empty State Banner when family tree has 0 members */}
       {activeMembersList.length === 0 && (

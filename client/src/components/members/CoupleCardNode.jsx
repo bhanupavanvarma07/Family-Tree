@@ -52,7 +52,7 @@ function CoupleCardNode({ data, selected }) {
   return (
     <div
       className={cn(
-        'group/couple relative bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 select-none',
+        'group/couple relative bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 select-none hover:-translate-y-0.5',
         isVertical ? 'w-[500px]' : 'w-[250px]',
         'shadow-[0_3px_12px_rgba(0,0,0,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_12px_28px_rgba(0,0,0,0.09)] dark:hover:shadow-[0_12px_34px_rgba(0,0,0,0.55)]',
         isPathHighlighted
@@ -202,10 +202,10 @@ function CoupleCardNode({ data, selected }) {
           onClick={handleSelectUnion}
           title={`${partner1.firstName} & ${partner2.firstName} (${isDivorced ? 'Divorced' : 'Married'}) — Click for union details`}
           className={cn(
-            'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full flex items-center justify-center shadow-sm transition-all cursor-pointer border',
+            'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full flex items-center justify-center shadow-sm transition-all cursor-pointer border active:scale-90',
             isDivorced
-              ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:scale-115'
-              : 'bg-amber-50 dark:bg-amber-950/90 border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-400 hover:scale-115',
+              ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:scale-110'
+              : 'bg-amber-50 dark:bg-amber-950/90 border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-400 hover:scale-110',
             isUnionSelected && 'ring-2 ring-indigo-500'
           )}
         >

@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { exportTreeAsPNG, exportTreeAsSVG, exportTreeAsPDF } from '../../utils/exportTree.js';
+import { SlidingTabs, SquishSwitch, SpringCheck } from '../ui/MicroInteractions.jsx';
 import {
   exportFamilyToJSON,
   exportFamilyToGEDCOM,
@@ -165,78 +166,54 @@ export default function ExportModal({
           </p>
 
           {/* Tabs */}
-          <div className="flex items-center gap-2 mt-4">
-            <button
-              type="button"
-              onClick={() => setTab('poster')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                tab === 'poster'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
-              }`}
-            >
-              Poster (PNG / SVG / PDF)
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('backup')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                tab === 'backup'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
-              }`}
-            >
-              Backup &amp; Restore
-            </button>
+          <div className="mt-4">
+            <SlidingTabs
+              layoutId="export-modal-tabs"
+              variant="dark"
+              activeTab={tab}
+              onChange={setTab}
+              tabs={[
+                { id: 'poster', label: 'Poster (PNG / SVG / PDF)' },
+                { id: 'backup', label: 'Backup & Restore' },
+              ]}
+            />
           </div>
         </div>
 
         {/* Body */}
         <div className="p-6 space-y-4 text-xs bg-white dark:bg-slate-900 overflow-y-auto flex-1">
           {successMsg ? (
-            <div className="py-8 text-center space-y-2 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="w-10 h-10 mx-auto animate-bounce" />
+            <div className="py-8 text-center space-y-2.5 text-emerald-600 dark:text-emerald-400">
+              <div className="flex justify-center">
+                <SpringCheck size={44} />
+              </div>
               <p className="font-bold text-sm">{successMsg}</p>
             </div>
           ) : tab === 'poster' ? (
             <div className="space-y-3">
               {/* Poster Options */}
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Background:</span>
-                  <button
-                    type="button"
-                    onClick={() => setPosterTheme('light')}
-                    className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
-                      posterTheme === 'light'
-                        ? 'bg-white text-indigo-700 shadow-sm border border-indigo-200'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Light
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPosterTheme('dark')}
-                    className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
-                      posterTheme === 'dark'
-                        ? 'bg-slate-900 text-amber-300 shadow-sm border border-slate-700'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Dark
-                  </button>
+                  <SlidingTabs
+                    layoutId="export-bg-tabs"
+                    variant="light"
+                    activeTab={posterTheme}
+                    onChange={setPosterTheme}
+                    tabs={[
+                      { id: 'light', label: 'Light' },
+                      { id: 'dark', label: 'Dark' },
+                    ]}
+                  />
                 </div>
 
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeBanner}
-                    onChange={(e) => setIncludeBanner(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <span>Title Banner</span>
-                </label>
+                <SquishSwitch
+                  size="sm"
+                  checked={includeBanner}
+                  onChange={setIncludeBanner}
+                  label="Title Banner"
+                  activeColor="bg-indigo-600"
+                />
               </div>
 
               <button

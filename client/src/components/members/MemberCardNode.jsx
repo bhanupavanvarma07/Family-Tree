@@ -30,7 +30,7 @@ function MemberCardNode({ data, selected }) {
   return (
     <div
       className={cn(
-        'group relative w-[250px] bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 cursor-pointer select-none',
+        'group relative w-[250px] bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 cursor-pointer select-none hover:-translate-y-0.5 active:scale-[0.99]',
         'shadow-[0_2px_8px_rgba(0,0,0,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)] hover:shadow-[0_10px_25px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)]',
         isPathHighlighted
           ? 'border-amber-500 ring-4 ring-amber-400/35 shadow-amber-500/20'
