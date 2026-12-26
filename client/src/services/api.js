@@ -362,6 +362,14 @@ export const chatAPI = {
       method: 'POST',
       body: JSON.stringify(settings),
     }),
+  votePoll: (messageId, optionId) =>
+    apiRequest(`/chat/messages/${encodeURIComponent(messageId)}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ optionId }),
+    }),
+  getMedia: (conversationId) =>
+    apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/media`),
+  getIceServers: () => apiRequest('/chat/ice-servers'),
 };
 
 // -------------------------------------------------------------

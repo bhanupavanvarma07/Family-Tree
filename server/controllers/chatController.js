@@ -43,9 +43,10 @@ function formatMessageDoc(msg) {
   return obj;
 }
 
-function getPreviewLabel(type, text) {
+function getPreviewLabel(type, text, poll) {
   if (type === 'image') return text ? `📷 ${text}` : '📷 Photo';
   if (type === 'audio') return '🎤 Voice message';
+  if (type === 'poll') return `📊 ${poll?.question || 'Family Poll'}`;
   return text || '';
 }
 
@@ -372,6 +373,7 @@ export async function sendMessage(req, res, next) {
       text = '',
       mediaUrl = '',
       mediaDurationSec = 0,
+      poll = null,
       replyToId = null,
     } = req.body || {};
 
@@ -394,7 +396,7 @@ export async function sendMessage(req, res, next) {
       });
     }
 
-    const cleanType = ['text', 'image', 'audio'].includes(type) ? type : 'text';
+    const cleanType = ['text', 'image', 'audio', 'poll'].includes(type) ? type : 'text';
     const cleanText = typeof text === 'string' ? text.trim().slice(0, SAFE_TEXT_MAX) : '';
 
     if (cleanType === 'text' && !cleanText) {
@@ -406,6 +408,31 @@ export async function sendMessage(req, res, next) {
         success: false,
         message: 'A valid uploaded HTTPS media URL is required.',
       });
+    }
+
+    let cleanPoll = undefined;
+    if (cleanType === 'poll') {
+      const q = typeof poll?.question === 'string' ? poll.question.trim().slice(0, 280) : '';
+      const rawOpts = Array.isArray(poll?.options) ? poll.options : [];
+      const cleanOpts = rawOpts
+        .map((o, idx) => {
+          const optText = typeof o === 'string' ? o.trim() : typeof o?.text === 'string' ? o.text.trim() : '';
+          return optText ? { id: `opt_${idx + 1}`, text: optText.slice(0, 120), votes: [] } : null;
+        })
+        .filter(Boolean)
+        .slice(0, 6);
+
+      if (!q || cleanOpts.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'A poll requires a question and at least 2 options.',
+        });
+      }
+      cleanPoll = {
+        question: q,
+        allowMultiple: Boolean(poll?.allowMultiple),
+        options: cleanOpts,
+      };
     }
 
     // Optional quote-reply (strictly scoped to the SAME conversation to prevent cross-chat leaks)
@@ -440,15 +467,16 @@ export async function sendMessage(req, res, next) {
       familyId: access.conversation.familyId || null,
       senderId: uid,
       type: cleanType,
-      text: cleanText,
-      mediaUrl: cleanType === 'text' ? '' : mediaUrl.trim(),
+      text: cleanType === 'poll' ? cleanPoll.question : cleanText,
+      mediaUrl: cleanType === 'image' || cleanType === 'audio' ? mediaUrl.trim() : '',
       mediaDurationSec: cleanType === 'audio' ? Math.max(0, Math.min(600, Number(mediaDurationSec) || 0)) : 0,
+      poll: cleanPoll,
       replyTo: replyToSnapshot,
       deliveredTo: [...new Set([uidStr, ...onlineRecipients, ...readingRecipients])],
       readBy: [...new Set([uidStr, ...readingRecipients])],
     });
 
-    const preview = getPreviewLabel(cleanType, cleanText).slice(0, 240);
+    const preview = getPreviewLabel(cleanType, cleanText, cleanPoll).slice(0, 240);
     await ChatConversation.findByIdAndUpdate(id, {
       lastMessageAt: msg.createdAt,
       lastMessageText: preview,
@@ -1029,4 +1057,132 @@ export async function updateConversationSettings(req, res, next) {
   } catch (error) {
     next(error);
   }
+}
+
+/**
+ * POST /api/chat/messages/:id/vote
+ * Casts or toggles a vote on a Poll message inside an authorized conversation.
+ */
+export async function votePoll(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const uidStr = uid.toString();
+    const { id } = req.params;
+    const { optionId } = req.body || {};
+
+    if (!optionId || typeof optionId !== 'string') {
+      return res.status(400).json({ success: false, message: 'A valid poll optionId is required.' });
+    }
+
+    const msg = await ChatMessage.findById(id);
+    if (!msg || msg.deletedForEveryone || msg.type !== 'poll' || !msg.poll?.options?.length) {
+      return res.status(404).json({ success: false, message: 'Active poll not found.' });
+    }
+
+    const access = await verifyConversationAccess(uid, msg.conversationId);
+    if (!access.allowed) {
+      return res.status(403).json({ success: false, message: 'Forbidden.' });
+    }
+
+    const targetOpt = msg.poll.options.find((o) => o.id === optionId);
+    if (!targetOpt) {
+      return res.status(400).json({ success: false, message: 'Poll option not found.' });
+    }
+
+    const alreadyVotedTarget = (targetOpt.votes || []).some((v) => v.toString() === uidStr);
+
+    if (!msg.poll.allowMultiple) {
+      msg.poll.options.forEach((o) => {
+        o.votes = (o.votes || []).filter((v) => v.toString() !== uidStr);
+      });
+    }
+
+    if (alreadyVotedTarget) {
+      targetOpt.votes = (targetOpt.votes || []).filter((v) => v.toString() !== uidStr);
+    } else {
+      targetOpt.votes.push(uid);
+    }
+
+    msg.markModified('poll');
+    await msg.save();
+
+    const populated = await ChatMessage.findById(msg._id).populate('senderId', 'name avatarUrl').lean();
+    const formatted = formatMessageDoc(populated);
+
+    const io = getIO();
+    if (io) {
+      io.to(`conv:${msg.conversationId}`).emit('chat:message_updated', {
+        conversationId: msg.conversationId.toString(),
+        message: formatted,
+      });
+    }
+
+    return res.json({ success: true, message: formatted });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/chat/conversations/:id/media
+ * Returns shared photos and voice notes for the conversation's Shared Media Gallery tab.
+ */
+export async function getConversationMedia(req, res, next) {
+  try {
+    const uid = req.user._id;
+    const { id } = req.params;
+
+    const access = await verifyConversationAccess(uid, id);
+    if (!access.conversation) {
+      return res.status(404).json({ success: false, message: 'Conversation not found.' });
+    }
+    if (!access.allowed) {
+      return res.status(403).json({ success: false, message: 'Forbidden.' });
+    }
+
+    const media = await ChatMessage.find({
+      conversationId: id,
+      type: { $in: ['image', 'audio'] },
+      deletedForEveryone: false,
+      deletedFor: { $ne: uid },
+      mediaUrl: { $ne: '' },
+    })
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .populate('senderId', 'name avatarUrl')
+      .lean();
+
+    return res.json({ success: true, media });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/chat/ice-servers
+ * Returns STUN/TURN ICE server configuration for 1-on-1 WebRTC calls.
+ */
+export async function getIceServers(req, res) {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ];
+
+  const turnUrl = (process.env.TURN_URL || '').trim();
+  const turnUsername = (process.env.TURN_USERNAME || '').trim();
+  const turnCredential = (process.env.TURN_CREDENTIAL || '').trim();
+
+  if (turnUrl) {
+    iceServers.push({
+      urls: turnUrl.split(',').map((u) => u.trim()).filter(Boolean),
+      ...(turnUsername ? { username: turnUsername } : {}),
+      ...(turnCredential ? { credential: turnCredential } : {}),
+    });
+  }
+
+  return res.json({
+    success: true,
+    hasTurn: Boolean(turnUrl),
+    iceServers,
+  });
 }

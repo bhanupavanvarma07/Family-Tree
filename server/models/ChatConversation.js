@@ -41,7 +41,7 @@ const chatConversationSchema = new mongoose.Schema(
     },
     lastMessageType: {
       type: String,
-      enum: ['text', 'image', 'audio', 'system', ''],
+      enum: ['text', 'image', 'audio', 'poll', 'system', ''],
       default: '',
     },
     lastMessageSenderId: {

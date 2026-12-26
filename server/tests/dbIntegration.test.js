@@ -327,6 +327,38 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
     assert.equal(muteRes.status, 200);
     assert.equal((await muteRes.json()).isMuted, true);
 
+    // Owner posts Poll & Viewer votes + Shared Media & ICE servers
+    const pollRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        type: 'poll',
+        poll: { question: 'Reunion month?', options: ['October', 'December'], allowMultiple: false },
+      }),
+    });
+    assert.equal(pollRes.status, 201);
+    const pollMsg = (await pollRes.json()).message;
+
+    const voteRes = await fetch(`${baseUrl}/chat/messages/${pollMsg._id}/vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${viewerData.accessToken}` },
+      body: JSON.stringify({ optionId: 'opt_1' }),
+    });
+    assert.equal(voteRes.status, 200);
+    const votedJson = await voteRes.json();
+    assert.equal(votedJson.message.poll.options[0].votes.length, 1);
+
+    const mediaRes = await fetch(`${baseUrl}/chat/conversations/${groupConvId}/media`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(mediaRes.status, 200);
+
+    const iceRes = await fetch(`${baseUrl}/chat/ice-servers`, {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(iceRes.status, 200);
+    assert.ok(Array.isArray((await iceRes.json()).iceServers));
+
     const pushSubRes = await fetch(`${baseUrl}/push/subscribe`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },

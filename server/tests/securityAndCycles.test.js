@@ -196,6 +196,7 @@ test('Express HTTP Security: CSP header, health 503 when DB disconnected in prod
       '/api/families',
       '/api/suggestions?familyId=65f1a2b3c4d5e6f7a8b9c0d1',
       '/api/chat/conversations',
+      '/api/chat/ice-servers',
       '/api/push/vapid-public-key',
     ]) {
       const r = await fetch(`${baseUrl}${path}`);

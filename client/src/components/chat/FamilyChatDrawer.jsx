@@ -33,11 +33,16 @@ import {
   Calendar,
   UserPlus,
   RefreshCw,
+  Phone,
+  Video,
+  BarChart2,
+  Images,
 } from 'lucide-react';
 import { chatAPI, pushAPI, uploadAPI } from '../../services/api.js';
 import { connectChatSocket } from '../../services/socket.js';
 import { compressAlbumPhoto } from '../../utils/imageUtils.js';
 import { findRelationshipBetween } from '../../utils/relationshipFinder.js';
+import CallOverlay from './CallOverlay.jsx';
 import {
   getWebPushCapabilities,
   getActivePushSubscription,
@@ -218,6 +223,17 @@ export default function FamilyChatDrawer({
   const [socketError, setSocketError] = useState(null);
   const [showEventPicker, setShowEventPicker] = useState(false);
 
+  const [activeViewTab, setActiveViewTab] = useState('messages'); // 'messages' | 'media'
+  const [mediaItems, setMediaItems] = useState([]);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
+
+  const [callState, setCallState] = useState(null);
+
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
@@ -370,6 +386,8 @@ export default function FamilyChatDrawer({
       setEditingMsg(null);
       setActiveMenuMsgId(null);
       setStarredOnly(false);
+      setActiveViewTab('messages');
+      setMediaItems([]);
       setMentionQuery(null);
       setTypingUsers({});
 
@@ -716,6 +734,21 @@ export default function FamilyChatDrawer({
       onTreeSyncEventRef.current?.(payload);
     };
 
+    const handleIncomingCall = ({ fromUserId, fromName, mode, sdp }) => {
+      setCallState((prev) => {
+        if (prev) return prev; // Busy in another call
+        return {
+          status: 'incoming',
+          peerUserId: fromUserId,
+          peerName: fromName || 'Family Member',
+          mode: mode === 'video' ? 'video' : 'audio',
+          offer: sdp,
+          onAccept: () =>
+            setCallState((cur) => (cur ? { ...cur, status: 'active' } : cur)),
+        };
+      });
+    };
+
     setSocketConnected(socket.connected);
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -729,6 +762,7 @@ export default function FamilyChatDrawer({
     socket.on('chat:typing', handleTyping);
     socket.on('presence:update', handlePresenceUpdate);
     socket.on('tree:updated', handleTreeUpdated);
+    socket.on('call:offer', handleIncomingCall);
 
     return () => {
       socket.off('connect', handleConnect);
@@ -743,6 +777,7 @@ export default function FamilyChatDrawer({
       socket.off('chat:typing', handleTyping);
       socket.off('presence:update', handlePresenceUpdate);
       socket.off('tree:updated', handleTreeUpdated);
+      socket.off('call:offer', handleIncomingCall);
     };
   }, [isDemoMode, currentUserId, familyId, isOpen, scrollToBottom, loadConversations]);
 
@@ -1091,6 +1126,84 @@ export default function FamilyChatDrawer({
     }
   };
 
+  const handleCreatePoll = async (e) => {
+    e.preventDefault();
+    if (!activeConv?.id || sending) return;
+    const q = pollQuestion.trim();
+    const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (!q || opts.length < 2) {
+      onNotify?.('Please enter a poll question and at least 2 options.');
+      return;
+    }
+
+    setSending(true);
+    try {
+      const res = await chatAPI.sendMessage(activeConv.id, {
+        type: 'poll',
+        poll: {
+          question: q,
+          options: opts,
+          allowMultiple: pollAllowMultiple,
+        },
+      });
+      if (res.success && res.message) {
+        setMessages((prev) =>
+          prev.some((m) => m._id === res.message._id) ? prev : [...prev, res.message]
+        );
+        scrollToBottom('smooth');
+      }
+      setShowPollModal(false);
+      setPollQuestion('');
+      setPollOptions(['', '']);
+      setPollAllowMultiple(false);
+    } catch (err) {
+      onNotify?.(err.message || 'Could not create poll.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleVotePoll = async (msgId, optionId) => {
+    try {
+      const res = await chatAPI.votePoll(msgId, optionId);
+      if (res.success && res.message) {
+        setMessages((prev) => prev.map((m) => (m._id === res.message._id ? res.message : m)));
+      }
+    } catch (err) {
+      onNotify?.(err.message || 'Could not record vote.');
+    }
+  };
+
+  const handleOpenMediaGallery = async () => {
+    if (!activeConv?.id) return;
+    if (activeViewTab === 'media') {
+      setActiveViewTab('messages');
+      return;
+    }
+    setActiveViewTab('media');
+    setLoadingMedia(true);
+    try {
+      const res = await chatAPI.getMedia(activeConv.id);
+      if (res.success) {
+        setMediaItems(res.media || []);
+      }
+    } catch {
+      onNotify?.('Could not load shared media gallery.');
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  const startCall = (mode) => {
+    if (!activeConv || activeConv.type !== 'dm' || !activeConv.targetUserId) return;
+    setCallState({
+      status: 'outgoing',
+      peerUserId: activeConv.targetUserId,
+      peerName: activeConv.title,
+      mode,
+    });
+  };
+
   const filteredContacts = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
     if (!q) return contacts;
@@ -1118,20 +1231,22 @@ export default function FamilyChatDrawer({
     return contacts.filter((c) => c.name.toLowerCase().includes(mentionQuery)).slice(0, 5);
   }, [mentionQuery, contacts]);
 
-  if (!isOpen) return null;
+  if (!isOpen && !callState) return null;
 
   const typingList = Object.values(typingUsers);
   const composerLocked =
     activeConv?.type === 'family' && activeConv?.announcementsOnly && !canPinFamily;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Family Messaging"
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center sm:p-4 animate-in fade-in duration-150"
-      onClick={onClose}
-    >
+    <>
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Family Messaging"
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center sm:p-4 animate-in fade-in duration-150"
+          onClick={onClose}
+        >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full h-[100dvh] sm:h-[88dvh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex text-slate-900 dark:text-slate-100"
@@ -1472,6 +1587,42 @@ export default function FamilyChatDrawer({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {activeConv.type === 'dm' && activeConv.targetUserId && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startCall('audio')}
+                            title="Voice call"
+                            aria-label="Voice call"
+                            className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                          >
+                            <Phone className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startCall('video')}
+                            title="Video call"
+                            aria-label="Video call"
+                            className="p-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                          >
+                            <Video className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleOpenMediaGallery}
+                        title={activeViewTab === 'media' ? 'Back to messages' : 'Shared media & voice notes'}
+                        className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                          activeViewTab === 'media'
+                            ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <Images className="w-4 h-4" />
+                      </button>
+
                       {activeConv.type === 'family' && isOwner && (
                         <button
                           type="button"
@@ -1585,7 +1736,85 @@ export default function FamilyChatDrawer({
                     </div>
                   )}
 
-                  {/* Message Timeline */}
+                  {/* Shared Media Gallery View OR Message Timeline */}
+                  {activeViewTab === 'media' ? (
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-white/80 dark:bg-[#0b141a]">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Shared Photos &amp; Voice Notes
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setActiveViewTab('messages')}
+                          className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+                        >
+                          Back to Chat
+                        </button>
+                      </div>
+
+                      {loadingMedia ? (
+                        <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-400">
+                          <Loader2 className="w-4 h-4 animate-spin" /> Loading shared media...
+                        </div>
+                      ) : mediaItems.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-slate-400">
+                          No photos or voice notes have been shared in this chat yet.
+                        </div>
+                      ) : (
+                        <>
+                          {mediaItems.some((m) => m.type === 'image') && (
+                            <div className="space-y-2">
+                              <p className="text-[11px] font-bold text-slate-500">Photos</p>
+                              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                {mediaItems
+                                  .filter((m) => m.type === 'image')
+                                  .map((m) => (
+                                    <button
+                                      key={m._id}
+                                      type="button"
+                                      onClick={() => setLightboxImage(m.mediaUrl)}
+                                      className="aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 cursor-pointer hover:opacity-90"
+                                    >
+                                      <img
+                                        src={m.mediaUrl}
+                                        alt={m.text || 'Family memory'}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {mediaItems.some((m) => m.type === 'audio') && (
+                            <div className="space-y-2">
+                              <p className="text-[11px] font-bold text-slate-500">Voice Notes</p>
+                              <div className="space-y-2">
+                                {mediaItems
+                                  .filter((m) => m.type === 'audio')
+                                  .map((m) => (
+                                    <div
+                                      key={m._id}
+                                      className="p-2.5 rounded-2xl bg-slate-100 dark:bg-[#202c33] flex flex-col gap-1"
+                                    >
+                                      <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                        <span className="font-bold">{m.senderId?.name || 'Family Member'}</span>
+                                        <span>{formatDayLabel(m.createdAt)} • {formatTime(m.createdAt)}</span>
+                                      </div>
+                                      <VoiceNotePlayer
+                                        src={m.mediaUrl}
+                                        durationSec={m.mediaDurationSec}
+                                        isOwn={false}
+                                      />
+                                    </div>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : (
                   <div
                     className="flex-1 overflow-y-auto px-3 sm:px-5 py-3 space-y-2"
                     onClick={() => setActiveMenuMsgId(null)}
@@ -1701,7 +1930,59 @@ export default function FamilyChatDrawer({
                                       />
                                     )}
 
-                                    {msg.text && (
+                                    {msg.type === 'poll' && msg.poll?.options?.length > 0 && (() => {
+                                      const totalVotes = msg.poll.options.reduce(
+                                        (sum, o) => sum + (o.votes?.length || 0),
+                                        0
+                                      );
+                                      return (
+                                        <div className="min-w-[220px] sm:min-w-[250px] space-y-2 py-0.5">
+                                          <p className="font-bold text-xs flex items-center gap-1.5">
+                                            <BarChart2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300 shrink-0" />
+                                            <span>{msg.poll.question}</span>
+                                          </p>
+                                          <div className="space-y-1.5">
+                                            {msg.poll.options.map((opt) => {
+                                              const votes = opt.votes || [];
+                                              const votedByMe = votes.some((v) => v.toString() === currentUserId);
+                                              const pct = totalVotes > 0 ? Math.round((votes.length / totalVotes) * 100) : 0;
+                                              return (
+                                                <button
+                                                  key={opt.id}
+                                                  type="button"
+                                                  onClick={() => handleVotePoll(msg._id, opt.id)}
+                                                  className={`w-full relative overflow-hidden rounded-xl border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                                                    votedByMe
+                                                      ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/50'
+                                                      : 'border-black/10 dark:border-white/15 bg-white/60 dark:bg-black/20 hover:bg-white/90'
+                                                  }`}
+                                                >
+                                                  <div
+                                                    className="absolute inset-y-0 left-0 bg-emerald-500/20 dark:bg-emerald-400/20 transition-all duration-300"
+                                                    style={{ width: `${pct}%` }}
+                                                  />
+                                                  <div className="relative flex items-center justify-between gap-2 text-[11px] font-semibold">
+                                                    <span className="flex items-center gap-1.5 truncate">
+                                                      {votedByMe && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-300 shrink-0" />}
+                                                      <span className="truncate">{opt.text}</span>
+                                                    </span>
+                                                    <span className="text-[10px] opacity-80 shrink-0">
+                                                      {votes.length} ({pct}%)
+                                                    </span>
+                                                  </div>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                          <p className="text-[10px] opacity-70">
+                                            {totalVotes} vote{totalVotes === 1 ? '' : 's'}
+                                            {msg.poll.allowMultiple ? ' • Multiple allowed' : ' • Single choice'}
+                                          </p>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {msg.text && msg.type !== 'poll' && (
                                       <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                                     )}
                                   </>
@@ -1862,6 +2143,7 @@ export default function FamilyChatDrawer({
                     )}
                     <div ref={messagesEndRef} />
                   </div>
+                  )}
 
                   {/* @Mention Suggestions Strip */}
                   {mentionSuggestions.length > 0 && (
@@ -2051,6 +2333,16 @@ export default function FamilyChatDrawer({
                             <Calendar className="w-5 h-5" />
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={() => setShowPollModal(true)}
+                            aria-label="Create family poll"
+                            title="Create a poll or event RSVP"
+                            className="p-2.5 rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+                          >
+                            <BarChart2 className="w-5 h-5" />
+                          </button>
+
                           <textarea
                             rows={1}
                             value={draft}
@@ -2202,6 +2494,120 @@ export default function FamilyChatDrawer({
           </div>
         </div>
       )}
+
+      {/* Create Family Poll Modal */}
+      {showPollModal && (
+        <div
+          onClick={() => setShowPollModal(false)}
+          className="fixed inset-0 z-[60] bg-slate-950/60 flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreatePoll}
+            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-sm flex items-center gap-2">
+                <BarChart2 className="w-4 h-4 text-emerald-600" />
+                <span>Create Family Poll / RSVP</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowPollModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-500">Question</label>
+              <input
+                type="text"
+                required
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+                placeholder="e.g. Which date works best for our reunion?"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-500">Options</label>
+              {pollOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    required={idx < 2}
+                    value={opt}
+                    onChange={(e) => {
+                      const next = [...pollOptions];
+                      next[idx] = e.target.value;
+                      setPollOptions(next);
+                    }}
+                    placeholder={`Option ${idx + 1}`}
+                    className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none"
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
+                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {pollOptions.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() => setPollOptions([...pollOptions, ''])}
+                  className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer"
+                >
+                  + Add option
+                </button>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pollAllowMultiple}
+                onChange={(e) => setPollAllowMultiple(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>Allow multiple answers</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPollModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={sending}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                Post Poll
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
+      )}
+
+      {/* 1-on-1 WebRTC Voice / Video Call Overlay (active anywhere on /tree) */}
+      <CallOverlay
+        callState={callState}
+        onClose={() => setCallState(null)}
+        onNotify={onNotify}
+      />
+    </>
   );
 }

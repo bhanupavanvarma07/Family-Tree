@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import ChatMessage from '../models/ChatMessage.js';
 import { getAccessSecret } from '../config/authConfig.js';
-import { getUserFamilyIds, verifyConversationAccess } from '../services/chatAuthService.js';
+import { getUserFamilyIds, verifyConversationAccess, doUsersShareFamily } from '../services/chatAuthService.js';
 import { checkUserFamilyPermission } from '../middleware/checkRole.js';
 import logger from '../utils/logger.js';
 
@@ -235,6 +235,40 @@ export function initChatSocket(httpServer, allowedOrigins = []) {
         }
       }
     });
+
+    // 1-on-1 WebRTC Audio/Video Call Signaling (strictly restricted to relatives sharing a tree)
+    const relayCallSignal = async (eventName, payload = {}, ack) => {
+      try {
+        const { targetUserId } = payload;
+        if (!targetUserId || targetUserId === uid) {
+          if (typeof ack === 'function') ack({ ok: false, message: 'Invalid call recipient.' });
+          return;
+        }
+        const allowed = await doUsersShareFamily(uid, targetUserId.toString());
+        if (!allowed) {
+          if (typeof ack === 'function') ack({ ok: false, message: 'Forbidden: recipient does not share a family tree.' });
+          return;
+        }
+        if (eventName === 'call:offer' && !isUserOnline(targetUserId)) {
+          if (typeof ack === 'function') ack({ ok: false, offline: true, message: 'Relative is currently offline.' });
+          return;
+        }
+        ioInstance.to(`user:${targetUserId.toString()}`).emit(eventName, {
+          ...payload,
+          fromUserId: uid,
+          fromName: socket.userName,
+        });
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch {
+        if (typeof ack === 'function') ack({ ok: false, message: 'Signaling error.' });
+      }
+    };
+
+    socket.on('call:offer', (payload, ack) => relayCallSignal('call:offer', payload, ack));
+    socket.on('call:answer', (payload, ack) => relayCallSignal('call:answer', payload, ack));
+    socket.on('call:ice', (payload, ack) => relayCallSignal('call:ice', payload, ack));
+    socket.on('call:reject', (payload, ack) => relayCallSignal('call:reject', payload, ack));
+    socket.on('call:end', (payload, ack) => relayCallSignal('call:end', payload, ack));
   });
 
   return ioInstance;

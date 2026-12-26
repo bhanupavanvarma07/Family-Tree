@@ -38,7 +38,7 @@ const chatMessageSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['text', 'image', 'audio', 'system'],
+      enum: ['text', 'image', 'audio', 'poll', 'system'],
       default: 'text',
     },
     text: {
@@ -46,6 +46,25 @@ const chatMessageSchema = new mongoose.Schema(
       default: '',
       trim: true,
       maxlength: 4000,
+    },
+    poll: {
+      question: {
+        type: String,
+        default: '',
+        maxlength: 280,
+      },
+      allowMultiple: {
+        type: Boolean,
+        default: false,
+      },
+      options: [
+        {
+          _id: false,
+          id: { type: String, required: true },
+          text: { type: String, required: true, maxlength: 120 },
+          votes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+        },
+      ],
     },
     mediaUrl: {
       type: String,

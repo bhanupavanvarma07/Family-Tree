@@ -25,6 +25,7 @@ test('Chat & Web Push Config: sw.js handles push notifications without caching /
   assert.ok(csp.includes('wss://*.up.railway.app'), 'CSP must allow WebSocket transport to Railway');
   assert.ok(csp.includes('https://res.cloudinary.com'), 'CSP must allow Cloudinary media playback/display');
   assert.ok(perms.includes('microphone=(self)'), 'Permissions-Policy must allow first-party microphone for voice notes');
+  assert.ok(perms.includes('camera=(self)'), 'Permissions-Policy must allow first-party camera for video calls');
 });
 
 test('API & Socket Services: export chatAPI and pushAPI methods cleanly', async () => {
@@ -37,6 +38,9 @@ test('API & Socket Services: export chatAPI and pushAPI methods cleanly', async 
   assert.equal(typeof chatAPI.forwardMessage, 'function');
   assert.equal(typeof chatAPI.toggleMuteConversation, 'function');
   assert.equal(typeof chatAPI.updateConversationSettings, 'function');
+  assert.equal(typeof chatAPI.votePoll, 'function');
+  assert.equal(typeof chatAPI.getMedia, 'function');
+  assert.equal(typeof chatAPI.getIceServers, 'function');
   assert.equal(typeof chatAPI.deleteMessage, 'function');
   assert.equal(typeof pushAPI.getVapidPublicKey, 'function');
   assert.equal(typeof pushAPI.subscribe, 'function');

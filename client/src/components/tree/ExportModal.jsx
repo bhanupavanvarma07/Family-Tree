@@ -44,7 +44,29 @@ export default function ExportModal({
   if (!isOpen) return null;
 
   const activeMemberCount = (familyData?.members || []).filter(m => !m.isDeleted).length;
+  const familyKey = familyData?.familyInfo?._id || familyData?.familyInfo?.id || 'default';
   const sanitizedName = familyName.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'family-tree';
+  const backupStorageKey = `familytree_last_backup_${familyKey}`;
+
+  let lastBackupLabel = 'Not backed up yet on this browser';
+  try {
+    const savedTs = localStorage.getItem(backupStorageKey);
+    if (savedTs) {
+      const daysAgo = Math.floor((Date.now() - Number(savedTs)) / (1000 * 60 * 60 * 24));
+      lastBackupLabel =
+        daysAgo <= 0
+          ? 'Last backup saved today'
+          : daysAgo === 1
+            ? 'Last backup saved yesterday'
+            : `Last backup ${daysAgo} days ago`;
+    }
+  } catch {}
+
+  const recordBackupTimestamp = () => {
+    try {
+      localStorage.setItem(backupStorageKey, String(Date.now()));
+    } catch {}
+  };
 
   const handleExport = async (format, scale = 2) => {
     setIsExporting(true);
@@ -288,13 +310,22 @@ export default function ExportModal({
             <div className="space-y-3">
               {/* Export Backup Section */}
               <div className="space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Download Tree Data
-                </span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Download Tree Data
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    {lastBackupLabel}
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => exportFamilyToJSON(familyData, `${sanitizedName}-backup.json`)}
+                    onClick={() => {
+                      exportFamilyToJSON(familyData, `${sanitizedName}-backup.json`);
+                      recordBackupTimestamp();
+                      setSuccessMsg('JSON backup downloaded!');
+                    }}
                     className="p-3 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100/80 border border-indigo-200 dark:border-indigo-800 text-left space-y-1 cursor-pointer"
                   >
                     <Database className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -304,7 +335,11 @@ export default function ExportModal({
 
                   <button
                     type="button"
-                    onClick={() => exportFamilyToGEDCOM(familyData, `${sanitizedName}.ged`)}
+                    onClick={() => {
+                      exportFamilyToGEDCOM(familyData, `${sanitizedName}.ged`);
+                      recordBackupTimestamp();
+                      setSuccessMsg('GEDCOM (.ged) backup downloaded!');
+                    }}
                     className="p-3 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100/80 border border-amber-200 dark:border-amber-800 text-left space-y-1 cursor-pointer"
                   >
                     <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
