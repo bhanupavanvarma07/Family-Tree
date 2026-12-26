@@ -14,7 +14,8 @@ export function getChatSocket() {
     socketInstance = io(SOCKET_URL, {
       autoConnect: false,
       withCredentials: true,
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
+      upgrade: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1200,

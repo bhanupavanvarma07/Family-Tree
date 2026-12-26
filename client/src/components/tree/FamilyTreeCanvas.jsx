@@ -2633,6 +2633,8 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         familyUnions={familyData.unions}
         familyRelationships={familyData.relationships}
         currentUserMemberId={currentUserMemberId}
+        milestones={allMilestones}
+        onOpenInvite={() => setIsInviteOpen(true)}
         onUnreadCountChange={setUnreadChatCount}
         onOnlineContactsChange={setOnlineContacts}
         onTreeSyncEvent={(payload) => {

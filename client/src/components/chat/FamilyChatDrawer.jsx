@@ -30,6 +30,9 @@ import {
   Volume2,
   Megaphone,
   Lock,
+  Calendar,
+  UserPlus,
+  RefreshCw,
 } from 'lucide-react';
 import { chatAPI, pushAPI, uploadAPI } from '../../services/api.js';
 import { connectChatSocket } from '../../services/socket.js';
@@ -191,6 +194,8 @@ export default function FamilyChatDrawer({
   familyUnions = [],
   familyRelationships = [],
   currentUserMemberId = null,
+  milestones = [],
+  onOpenInvite,
   onUnreadCountChange,
   onOnlineContactsChange,
   onTreeSyncEvent,
@@ -206,9 +211,12 @@ export default function FamilyChatDrawer({
   const [pinnedMessage, setPinnedMessage] = useState(null);
 
   const [loadingList, setLoadingList] = useState(false);
+  const [listError, setListError] = useState(null);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [sending, setSending] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [socketError, setSocketError] = useState(null);
+  const [showEventPicker, setShowEventPicker] = useState(false);
 
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
@@ -299,27 +307,32 @@ export default function FamilyChatDrawer({
   }, [contacts, currentUserId, currentUser?.name]);
 
   const loadConversations = useCallback(async () => {
-    if (!isValidObjectId(familyId) || isDemoMode || !currentUserId) return;
+    if (isDemoMode || !currentUserId) return;
     setLoadingList(true);
+    setListError(null);
     try {
-      const res = await chatAPI.getConversations(familyId);
+      const res = await chatAPI.getConversations(isValidObjectId(familyId) ? familyId : null);
       if (res.success) {
         setFamilyGroup(res.familyGroup || null);
         setContacts(res.contacts || []);
         onUnreadCountChange?.(res.totalUnread || 0);
+      } else {
+        setListError(res?.message || 'Unable to load family chat conversations.');
       }
-    } catch {
-      // Quiet fail while offline or during server cold start
+    } catch (err) {
+      setListError(err?.message || 'Could not reach the family chat server.');
     } finally {
       setLoadingList(false);
     }
   }, [familyId, isDemoMode, currentUserId, onUnreadCountChange]);
 
   useEffect(() => {
-    if (isDemoMode || !isValidObjectId(familyId) || !currentUserId) return;
+    if (isDemoMode || !currentUserId) return;
     loadConversations();
     const socket = connectChatSocket();
-    socket?.emit('family:subscribe', { familyId });
+    if (isValidObjectId(familyId)) {
+      socket?.emit('family:subscribe', { familyId });
+    }
   }, [isDemoMode, familyId, currentUserId, loadConversations]);
 
   // Propagate live online contacts up to TreeControls ("Viewing Now" pills)
@@ -330,6 +343,7 @@ export default function FamilyChatDrawer({
 
   useEffect(() => {
     if (!isOpen || isDemoMode) return;
+    connectChatSocket();
     loadConversations();
 
     if (pushCaps.supported) {
@@ -467,7 +481,28 @@ export default function FamilyChatDrawer({
           isMuted: Boolean(dmContact.isMuted),
         });
         onClearInitialTarget?.();
+        return;
       }
+    }
+
+    // Auto-open Family Group Chat on desktop so chat is immediately usable like WhatsApp
+    if (
+      familyGroup &&
+      !activeConv &&
+      !initialConversationId &&
+      !initialDmUserId &&
+      typeof window !== 'undefined' &&
+      window.innerWidth >= 768
+    ) {
+      selectConversation({
+        id: familyGroup._id,
+        type: 'family',
+        title: familyGroup.title,
+        subtitle: familyGroup.subtitle,
+        participantCount: familyGroup.participantCount,
+        isMuted: Boolean(familyGroup.isMuted),
+        announcementsOnly: Boolean(familyGroup.announcementsOnly),
+      });
     }
   }, [
     isOpen,
@@ -476,6 +511,7 @@ export default function FamilyChatDrawer({
     initialDmUserId,
     familyGroup,
     contacts,
+    activeConv,
     selectConversation,
     handleSelectRelativeDM,
     onClearInitialTarget,
@@ -497,6 +533,7 @@ export default function FamilyChatDrawer({
 
     const handleConnect = () => {
       setSocketConnected(true);
+      setSocketError(null);
       if (isValidObjectId(familyId)) {
         socket.emit('family:subscribe', { familyId });
       }
@@ -505,6 +542,10 @@ export default function FamilyChatDrawer({
       }
     };
     const handleDisconnect = () => setSocketConnected(false);
+    const handleConnectError = (err) => {
+      setSocketConnected(false);
+      setSocketError(err?.message || 'Connection blocked or server restarting');
+    };
 
     const handleNewMessage = ({ conversationId, message }) => {
       if (!message) return;
@@ -678,6 +719,7 @@ export default function FamilyChatDrawer({
     setSocketConnected(socket.connected);
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
     socket.on('chat:new_message', handleNewMessage);
     socket.on('chat:unread_bump', handleUnreadBump);
     socket.on('chat:message_updated', handleMessageUpdated);
@@ -691,6 +733,7 @@ export default function FamilyChatDrawer({
     return () => {
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
       socket.off('chat:new_message', handleNewMessage);
       socket.off('chat:unread_bump', handleUnreadBump);
       socket.off('chat:message_updated', handleMessageUpdated);
@@ -1128,10 +1171,25 @@ export default function FamilyChatDrawer({
                     <p className="text-[10px] flex items-center gap-1 text-slate-500 dark:text-slate-400">
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400 animate-pulse'
+                          socketConnected
+                            ? 'bg-emerald-500 animate-pulse'
+                            : socketError
+                              ? 'bg-rose-500'
+                              : 'bg-amber-400 animate-pulse'
                         }`}
                       />
-                      <span>{socketConnected ? 'Live Connected' : 'Waking family server...'}</span>
+                      {socketConnected ? (
+                        <span>Live Connected</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => connectChatSocket()}
+                          title={socketError || 'Connecting to real-time chat server'}
+                          className="hover:underline text-left truncate cursor-pointer"
+                        >
+                          {socketError ? 'Disconnected • Retry' : 'Connecting live chat...'}
+                        </button>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1210,7 +1268,20 @@ export default function FamilyChatDrawer({
               </div>
 
               <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
-                {loadingList && !familyGroup && (
+                {listError && (
+                  <div className="m-3 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 space-y-2">
+                    <p className="font-semibold leading-snug">{listError}</p>
+                    <button
+                      type="button"
+                      onClick={loadConversations}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Retry Connection
+                    </button>
+                  </div>
+                )}
+
+                {loadingList && !familyGroup && !listError && (
                   <div className="p-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" /> Loading family chats...
                   </div>
@@ -1268,9 +1339,21 @@ export default function FamilyChatDrawer({
                 </div>
 
                 {filteredContacts.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+                  <div className="p-6 text-center text-xs text-slate-400 space-y-2.5">
                     <Users className="w-5 h-5 mx-auto opacity-60" />
-                    <p>Invite family members to message them 1-on-1 here.</p>
+                    <p>Invite family members so they can chat in the Family Group & 1-on-1 DMs.</p>
+                    {onOpenInvite && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenInvite();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" /> Invite Family Members
+                      </button>
+                    )}
                   </div>
                 ) : (
                   filteredContacts.map((contact) => {
@@ -1840,6 +1923,60 @@ export default function FamilyChatDrawer({
                     </div>
                   )}
 
+                  {showEventPicker && !composerLocked && (
+                    <div className="px-3 py-2 bg-amber-50/90 dark:bg-[#1b272e] border-t border-amber-200/70 dark:border-slate-800 space-y-1.5 shrink-0 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[11px] text-amber-800 dark:text-amber-300">
+                          Roll Family Info / Upcoming Events
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowEventPicker(false)}
+                          className="text-[11px] text-slate-500 hover:text-slate-700"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleDraftChange('📢 Family Announcement: ');
+                            setShowEventPicker(false);
+                          }}
+                          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 font-semibold text-[11px] cursor-pointer hover:bg-amber-100/60"
+                        >
+                          📢 Family Announcement
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleDraftChange('🏡 Family Gathering / Reunion Update: ');
+                            setShowEventPicker(false);
+                          }}
+                          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 font-semibold text-[11px] cursor-pointer hover:bg-amber-100/60"
+                        >
+                          🏡 Reunion Update
+                        </button>
+                        {milestones.slice(0, 3).map((ms) => (
+                          <button
+                            key={ms.id}
+                            type="button"
+                            onClick={() => {
+                              const emoji = ms.type === 'birthday' ? '🎂' : ms.type === 'anniversary' ? '💍' : '🕯️';
+                              const when = ms.daysUntil === 0 ? 'Today!' : ms.daysUntil === 1 ? 'Tomorrow' : `on ${ms.dateLabel}`;
+                              handleDraftChange(`${emoji} Reminder: ${ms.title} — ${ms.subtitle} (${when})`);
+                              setShowEventPicker(false);
+                            }}
+                            className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 font-semibold text-[11px] cursor-pointer hover:bg-emerald-50"
+                          >
+                            {ms.type === 'birthday' ? '🎂' : ms.type === 'anniversary' ? '💍' : '🕯️'} {ms.title} ({ms.dateLabel})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {composerLocked ? (
                     <div className="px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-100 dark:bg-[#202c33] border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2 shrink-0">
                       <Lock className="w-3.5 h-3.5 text-amber-500" />
@@ -1902,6 +2039,16 @@ export default function FamilyChatDrawer({
                             className="p-2.5 rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
                           >
                             <ImageIcon className="w-5 h-5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setShowEventPicker((prev) => !prev)}
+                            aria-label="Share family update or event"
+                            title="Roll announcement or upcoming family date"
+                            className="p-2.5 rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+                          >
+                            <Calendar className="w-5 h-5" />
                           </button>
 
                           <textarea

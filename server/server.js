@@ -92,7 +92,12 @@ app.use(
         connectSrc: [
           "'self'",
           ...allowedOrigins,
+          'https://*.onrender.com',
           'wss://*.onrender.com',
+          'https://*.up.railway.app',
+          'wss://*.up.railway.app',
+          'https://*.railway.app',
+          'wss://*.railway.app',
           ...(process.env.NODE_ENV !== 'production' ? ['ws://localhost:*', 'ws://127.0.0.1:*'] : []),
           'https://accounts.google.com',
           'https://oauth2.googleapis.com',

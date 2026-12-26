@@ -22,6 +22,7 @@ test('Chat & Web Push Config: sw.js handles push notifications without caching /
   const perms = catchAllHeaders.find((h) => h.key === 'Permissions-Policy')?.value || '';
 
   assert.ok(csp.includes('wss://*.onrender.com'), 'CSP must allow WebSocket transport to Render');
+  assert.ok(csp.includes('wss://*.up.railway.app'), 'CSP must allow WebSocket transport to Railway');
   assert.ok(csp.includes('https://res.cloudinary.com'), 'CSP must allow Cloudinary media playback/display');
   assert.ok(perms.includes('microphone=(self)'), 'Permissions-Policy must allow first-party microphone for voice notes');
 });
