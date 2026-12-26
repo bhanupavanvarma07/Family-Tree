@@ -1,7 +1,8 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { KeyRound, ShieldAlert, GitCompare, Cake, Heart, Lock } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import LiquidDrag from '../ui/LiquidDrag.jsx';
 
 const FEATURES = [
   {
@@ -258,38 +259,11 @@ const FEATURES = [
 export default function FeatureCardsScroll() {
   const { isDark } = useTheme();
   const targetRef = useRef(null);
-  const trackRef = useRef(null);
-  const [maxScroll, setMaxScroll] = useState(() =>
-    typeof window !== 'undefined' ? Math.max(1600, window.innerWidth * 2.2) : 2200
-  );
-
-  useEffect(() => {
-    const updateScrollRange = () => {
-      if (trackRef.current) {
-        const trackW = trackRef.current.scrollWidth;
-        const screenW = window.innerWidth;
-        const rightPadding = screenW < 640 ? 32 : 120;
-        const needed = Math.max(0, trackW - screenW + rightPadding);
-        setMaxScroll(needed);
-      }
-    };
-
-    updateScrollRange();
-    const timer = setTimeout(updateScrollRange, 350);
-    window.addEventListener('resize', updateScrollRange);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', updateScrollRange);
-    };
-  }, []);
 
   const { scrollYProgress } = useScroll({
     target: targetRef,
     offset: ["start start", "end end"],
   });
-
-  // Pins in viewport and scrolls cards horizontally from right to left as you scroll down
-  const x = useTransform(scrollYProgress, [0, 1], [0, -maxScroll]);
 
   // Dynamic Aurora color shifts matching the 8 card themes as you scroll
   const auroraColor1 = useTransform(
@@ -402,7 +376,7 @@ export default function FeatureCardsScroll() {
           
           <div className="flex items-center justify-center gap-2.5 mt-2.5 sm:mt-3">
             <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              Scroll down to explore features
+              Drag cards left/right or scroll down to explore
             </span>
             <div className="w-24 sm:w-36 h-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden relative inline-block align-middle">
               <motion.div
@@ -410,54 +384,53 @@ export default function FeatureCardsScroll() {
                 style={{ scaleX: scrollYProgress, transformOrigin: "0%" }}
               />
             </div>
-            <span className="text-xs text-amber-600 dark:text-amber-300/80 font-bold">→</span>
+            <span className="text-xs text-amber-600 dark:text-amber-300/80 font-bold">↔</span>
           </div>
         </div>
 
-        {/* Horizontal Moving Stream */}
-        <div className="relative w-full overflow-hidden py-2 shrink-0">
-          <motion.div
-            ref={trackRef}
-            style={{ x }}
-            className="flex gap-6 sm:gap-8 w-max px-6 sm:px-16 items-center"
-          >
-            {FEATURES.map((item, idx) => (
-              <div
-                key={idx}
-                style={{
-                  background: isDark
-                    ? item.darkGradient
-                    : 'linear-gradient(to bottom, rgba(255, 255, 255, 0.98), rgba(254, 250, 244, 0.95), rgba(255, 255, 255, 0.98))',
-                }}
-                className="w-[85vw] max-w-[540px] sm:max-w-[620px] md:max-w-[680px] p-5 sm:p-7 md:p-8 rounded-[28px] sm:rounded-[36px] bg-white dark:bg-[#121624] border border-slate-200/90 dark:border-white/10 hover:border-amber-400/50 dark:hover:border-white/20 shadow-[0_15px_45px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl flex flex-col items-center justify-between text-center relative overflow-hidden shrink-0 group transition-all duration-300"
-              >
-                {/* Ambient Blurred Light Clouds */}
-                <div className={`absolute -top-24 left-1/4 w-72 sm:w-80 h-72 sm:h-80 ${item.topBlob} rounded-full blur-[100px] pointer-events-none group-hover:scale-110 transition-transform duration-700`} />
-                <div className={`absolute -bottom-24 right-1/4 w-72 sm:w-80 h-72 sm:h-80 ${item.bottomBlob} rounded-full blur-[100px] pointer-events-none group-hover:scale-110 transition-transform duration-700`} />
+        {/* Interactive LiquidDrag Horizontal Stream (Scroll-linked + Mouse/Touch Drag + Arrow Keys) */}
+        <LiquidDrag
+          items={FEATURES}
+          scrollProgress={scrollYProgress}
+          showArrows
+          keyboard
+          dragSensitivity={1.15}
+          className="shrink-0 relative z-10"
+          renderItem={(item) => (
+            <div
+              style={{
+                background: isDark
+                  ? item.darkGradient
+                  : 'linear-gradient(to bottom, rgba(255, 255, 255, 0.98), rgba(254, 250, 244, 0.95), rgba(255, 255, 255, 0.98))',
+              }}
+              className="w-[85vw] max-w-[540px] sm:max-w-[620px] md:max-w-[680px] p-5 sm:p-7 md:p-8 rounded-[28px] sm:rounded-[36px] bg-white dark:bg-[#121624] border border-slate-200/90 dark:border-white/10 hover:border-amber-400/50 dark:hover:border-white/20 shadow-[0_15px_45px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl flex flex-col items-center justify-between text-center relative overflow-hidden shrink-0 group transition-all duration-300"
+            >
+              {/* Ambient Blurred Light Clouds */}
+              <div className={`absolute -top-24 left-1/4 w-72 sm:w-80 h-72 sm:h-80 ${item.topBlob} rounded-full blur-[100px] pointer-events-none group-hover:scale-110 transition-transform duration-700`} />
+              <div className={`absolute -bottom-24 right-1/4 w-72 sm:w-80 h-72 sm:h-80 ${item.bottomBlob} rounded-full blur-[100px] pointer-events-none group-hover:scale-110 transition-transform duration-700`} />
 
-                {/* Feature Illustration Image / Mockup at Top */}
-                <div className="w-full relative z-10 mb-4 sm:mb-5">
-                  {item.illustration}
-                </div>
-
-                {/* Card Content & Simple Plain-English Explanation (NO BUTTONS) */}
-                <div className="relative z-10 flex flex-col items-center justify-center max-w-lg mx-auto">
-                  <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-2 drop-shadow-sm font-['Plus_Jakarta_Sans',sans-serif]">
-                    {item.title}
-                  </h3>
-
-                  <p className="text-xs sm:text-sm md:text-base text-slate-600 dark:text-slate-200/90 leading-relaxed font-normal mb-3 max-w-md">
-                    {item.desc}
-                  </p>
-
-                  <span className="text-[11px] sm:text-xs font-semibold text-amber-800 dark:text-amber-300/90 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30">
-                    {item.highlight}
-                  </span>
-                </div>
+              {/* Feature Illustration Image / Mockup at Top */}
+              <div className="w-full relative z-10 mb-4 sm:mb-5">
+                {item.illustration}
               </div>
-            ))}
-          </motion.div>
-        </div>
+
+              {/* Card Content & Simple Plain-English Explanation */}
+              <div className="relative z-10 flex flex-col items-center justify-center max-w-lg mx-auto">
+                <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-2 drop-shadow-sm font-['Plus_Jakarta_Sans',sans-serif]">
+                  {item.title}
+                </h3>
+
+                <p className="text-xs sm:text-sm md:text-base text-slate-600 dark:text-slate-200/90 leading-relaxed font-normal mb-3 max-w-md">
+                  {item.desc}
+                </p>
+
+                <span className="text-[11px] sm:text-xs font-semibold text-amber-800 dark:text-amber-300/90 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30">
+                  {item.highlight}
+                </span>
+              </div>
+            </div>
+          )}
+        />
       </div>
     </section>
   );

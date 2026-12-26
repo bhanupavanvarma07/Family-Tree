@@ -1136,21 +1136,6 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     showToast('Returned to full family tree.');
   }, [showToast]);
 
-  // Quick toggle from Dock / Mobile menu
-  const handleToggleQuickFocus = useCallback(() => {
-    if (focusMemberId) {
-      handleResetFocus();
-      return;
-    }
-    const targetId =
-      selectedMember?.id ||
-      familyData.members.find(m => !m.isDeleted && m.userId)?.id ||
-      familyData.members.find(m => !m.isDeleted)?.id;
-    if (targetId) {
-      handleFocusMember(targetId);
-    }
-  }, [focusMemberId, selectedMember, familyData.members, handleFocusMember, handleResetFocus]);
-
   // Search Spotlight Selection (supports both single MemberCardNode and combined CoupleCardNode)
   const handleSelectFromSearch = useCallback((member) => {
     const node = nodes.find(
@@ -2394,7 +2379,6 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onOpenChat={() => setIsChatOpen(true)}
         unreadChatCount={unreadChatCount}
         onlineContacts={onlineContacts}
-        onToggleQuickFocus={handleToggleQuickFocus}
         onNotify={showToast}
       />
 

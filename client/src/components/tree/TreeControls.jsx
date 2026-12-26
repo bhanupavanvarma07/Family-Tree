@@ -33,7 +33,6 @@ import {
   Inbox,
   Smartphone,
   MessageCircle,
-  Focus,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FamilySwitcher from './FamilySwitcher.jsx';
@@ -92,7 +91,6 @@ export default function TreeControls({
   onOpenChat,
   unreadChatCount = 0,
   onlineContacts = [],
-  onToggleQuickFocus,
   onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
@@ -233,16 +231,6 @@ export default function TreeControls({
         label: 'Center on My Profile',
         onClick: onCenterOnMe,
       },
-      ...(onToggleQuickFocus
-        ? [
-            {
-              icon: <Focus className="w-5 h-5 text-emerald-600" />,
-              label: focusMember ? 'Exit Focus View' : 'Focus Branch View',
-              onClick: onToggleQuickFocus,
-              active: Boolean(focusMember),
-            },
-          ]
-        : []),
       {
         icon: <HelpCircle className="w-5 h-5 text-slate-500" />,
         label: 'Tree Legend',
@@ -276,8 +264,6 @@ export default function TreeControls({
     archivedCount,
     onOpenArchive,
     onCenterOnMe,
-    focusMember,
-    onToggleQuickFocus,
   ]);
 
   const mobileMoreActions = useMemo(() => {
@@ -328,16 +314,6 @@ export default function TreeControls({
         label: 'Center Me',
         onClick: onCenterOnMe,
       },
-      ...(onToggleQuickFocus
-        ? [
-            {
-              icon: <Focus className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-              label: focusMember ? 'Exit Focus' : 'Focus View',
-              onClick: onToggleQuickFocus,
-              active: Boolean(focusMember),
-            },
-          ]
-        : []),
       ...(!isActualViewerRole
         ? [
             {
@@ -388,8 +364,6 @@ export default function TreeControls({
     onTogglePrivacy,
     onOpenArchive,
     archivedCount,
-    focusMember,
-    onToggleQuickFocus,
   ]);
 
   const handleCopyFamilyCode = async () => {
