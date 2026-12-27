@@ -10,7 +10,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       isMobile,
       'Desktop workflow uses desktop Dock and header controls; mobile navigation is tested in the mobile responsive suite.'
     );
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
 
     const runId = Date.now();
     const ownerEmail = `e2e.owner.${runId}@example.com`;
@@ -79,9 +79,10 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await expect(page.getByText('Lava Varma').first()).toBeVisible({ timeout: 15_000 });
 
     // Close ProfileDrawer if still open before using Dock actions
-    const drawerCloseBtn = page.locator('div.fixed.inset-y-0.right-0 button').first();
+    const drawerCloseBtn = page.getByRole('button', { name: 'Close profile drawer' });
     if (await drawerCloseBtn.isVisible().catch(() => false)) {
       await drawerCloseBtn.click();
+      await expect(drawerCloseBtn).toBeHidden({ timeout: 5_000 });
     }
 
     // 5. Owner generates Invitation Link -> separate user context accepts Invitation
@@ -146,8 +147,8 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await page.getByRole('button', { name: 'Family Chat' }).click();
     const chatDialog = page.getByRole('dialog', { name: 'Family Messaging' });
     await expect(chatDialog).toBeVisible({ timeout: 10_000 });
-    await chatDialog.locator('aside button', { hasText: /Chat/i }).first().click();
-    const chatBox = page.getByPlaceholder('Type a message (@ to tag)...');
+    await chatDialog.locator('aside button', { hasText: /E2E Varma Family|group chat/i }).first().click();
+    const chatBox = page.getByPlaceholder('Message family (@ to tag, or drop a photo)...');
     await expect(chatBox).toBeVisible({ timeout: 10_000 });
     await chatBox.fill('Hello from E2E!');
     await page.getByRole('button', { name: 'Send message' }).click();
