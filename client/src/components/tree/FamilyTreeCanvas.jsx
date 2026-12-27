@@ -756,6 +756,9 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         setIsLiveDb(true);
 
         const famId = (res.family?._id || res.family?.id || familyId).toString();
+        try {
+          localStorage.setItem('familytree_active_family_id', famId);
+        } catch {}
         const dirKey = directionRef.current === 'horizontal' ? 'horizontal' : 'vertical';
         const cloudPositions = res.family.layoutPositions?.[dirKey] || {};
         const hasCloudPositions = cloudPositions && Object.keys(cloudPositions).length > 0;
@@ -923,12 +926,32 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       }
 
       try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const requestedFamilyId = urlParams.get('familyId');
+        let savedFamilyId = null;
+        try {
+          savedFamilyId = localStorage.getItem('familytree_active_family_id');
+        } catch {}
+
         // Fetch user's family trees from MongoDB
         const famsRes = await familyAPI.getMyFamilies();
         if (famsRes.success && famsRes.families?.length > 0) {
           setAvailableFamilies(famsRes.families);
-          const firstFamily = famsRes.families[0];
-          await loadFamilyFromDb(firstFamily._id);
+          const preferredId = requestedFamilyId || savedFamilyId;
+          const targetFamily =
+            (preferredId &&
+              famsRes.families.find((f) => (f._id || f.id)?.toString() === preferredId.toString())) ||
+            famsRes.families[0];
+          await loadFamilyFromDb(targetFamily._id);
+          if (requestedFamilyId) {
+            urlParams.delete('familyId');
+            const cleanSearch = urlParams.toString();
+            window.history.replaceState(
+              {},
+              document.title,
+              `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`
+            );
+          }
         } else {
           // New user with no trees in DB yet: automatically create their personal family tree document
           const defaultFamName = `${user?.name ? user.name.split(' ')[0] + "'s" : 'My'} Family Tree`;

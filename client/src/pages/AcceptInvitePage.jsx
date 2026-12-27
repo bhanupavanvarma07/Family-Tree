@@ -49,8 +49,17 @@ export default function AcceptInvitePage() {
     try {
       const res = await invitationAPI.acceptInvitation(token);
       if (res.success) {
+        const targetFamilyId = (res.familyId?._id || res.familyId || '').toString();
+        try {
+          if (targetFamilyId) {
+            localStorage.setItem('familytree_active_family_id', targetFamilyId);
+          }
+        } catch {}
         setStatus('accepted');
-        setTimeout(() => navigate('/tree'), 1000);
+        setTimeout(
+          () => navigate(targetFamilyId ? `/tree?familyId=${encodeURIComponent(targetFamilyId)}` : '/tree'),
+          1000
+        );
       } else {
         setErrorMsg(res.message || 'Could not accept invitation.');
         setStatus('error');

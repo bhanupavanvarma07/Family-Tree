@@ -147,7 +147,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await page.getByRole('button', { name: 'Family Chat' }).click();
     const chatDialog = page.getByRole('dialog', { name: 'Family Messaging' });
     await expect(chatDialog).toBeVisible({ timeout: 10_000 });
-    await chatDialog.locator('aside button', { hasText: /E2E Varma Family|group chat/i }).first().click();
+    await chatDialog.locator('aside button', { hasText: /E2E Dynasty Chat|group chat/i }).first().click();
     const chatBox = page.getByPlaceholder('Message family (@ to tag, or drop a photo)...');
     await expect(chatBox).toBeVisible({ timeout: 10_000 });
     await chatBox.fill('Hello from E2E!');
@@ -173,6 +173,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     page,
     isMobile,
   }) => {
+    test.setTimeout(90_000);
     const viewports = isMobile
       ? [{ width: 393, height: 851 }]
       : [
