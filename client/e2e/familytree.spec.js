@@ -53,7 +53,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await page.getByRole('button', { name: /\+ Add First Member/i }).click();
     await page.getByPlaceholder('e.g. Ramesh').fill('Rama');
     await page.getByPlaceholder('e.g. Varma').fill('Varma');
-    await page.getByRole('button', { name: 'Add Member' }).click();
+    await page.locator('button[type="submit"]', { hasText: 'Add Member' }).click();
     await expect(page.getByText('Rama Varma').first()).toBeVisible({ timeout: 15_000 });
 
     // Click Rama Varma to open ProfileDrawer and add Partner (fuses into CoupleCardNode)
@@ -63,7 +63,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await addPartnerBtn.click();
     await page.getByPlaceholder('e.g. Ramesh').fill('Sita');
     await page.getByPlaceholder('e.g. Varma').fill('Devi');
-    await page.getByRole('button', { name: 'Add Member' }).click();
+    await page.locator('button[type="submit"]', { hasText: 'Add Member' }).click();
     await expect(page.getByText('Sita Devi').first()).toBeVisible({ timeout: 15_000 });
 
     // Add Child to the couple (ProfileDrawer may stay open or re-open via clicking Rama Varma)
@@ -75,7 +75,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
     await addChildBtn.click();
     await page.getByPlaceholder('e.g. Ramesh').fill('Lava');
     await page.getByPlaceholder('e.g. Varma').fill('Varma');
-    await page.getByRole('button', { name: 'Add Member' }).click();
+    await page.locator('button[type="submit"]', { hasText: 'Add Member' }).click();
     await expect(page.getByText('Lava Varma').first()).toBeVisible({ timeout: 15_000 });
 
     // Close ProfileDrawer if still open before using Dock actions
@@ -133,7 +133,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       await expect(viewerPage.getByText('E2E Dynasty').first()).toBeVisible({ timeout: 15_000 });
       await expect(viewerPage.getByText('Rama Varma').first()).toBeVisible({ timeout: 15_000 });
       await expect(viewerPage.getByText('Living Individual').first()).toBeVisible({ timeout: 10_000 });
-      await expect(viewerPage.getByText('View-Only')).toBeVisible({ timeout: 10_000 });
+      await expect(viewerPage.getByText('View-Only').first()).toBeVisible({ timeout: 10_000 });
       await expect(viewerPage.getByRole('button', { name: 'Add Member' })).toHaveCount(0);
       await expect(viewerPage.getByRole('button', { name: 'Invite Family' })).toHaveCount(0);
     } finally {
