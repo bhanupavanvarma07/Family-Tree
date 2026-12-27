@@ -27,6 +27,7 @@
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://family-tree-mauve-beta.vercel.app/" />
     <meta property="og:site_name" content="F@milyTree" />
     <meta property="og:title" content="F@milyTree — Create, Explore &amp; Preserve Your Family History" />
@@ -37,7 +38,8 @@
     <meta property="og:image" content="https://family-tree-mauve-beta.vercel.app/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="F@milyTree — Interactive Family Tree & Genealogy Workspace" />
+    <meta property="og:image:alt" content="F@milyTree — Interactive Family Tree &amp; Genealogy Workspace" />
+    <link rel="sitemap" type="application/xml" href="https://family-tree-mauve-beta.vercel.app/sitemap.xml" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -49,18 +51,79 @@
     />
     <meta name="twitter:image" content="https://family-tree-mauve-beta.vercel.app/og-image.png" />
 
-    <!-- Structured Data (WebSite + Organization) -->
+    <!-- Structured Data (WebSite + SoftwareApplication + FAQPage) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "F@milyTree",
-        "url": "https://family-tree-mauve-beta.vercel.app/",
-        "description": "Interactive family tree maker and collaborative family genealogy platform for preserving multi-generation heritage.",
-        "publisher": {
-          "@type": "Organization",
-          "name": "F@milyTree"
-        }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "F@milyTree",
+            "url": "https://family-tree-mauve-beta.vercel.app/",
+            "description": "Interactive family tree maker and collaborative family genealogy platform for preserving multi-generation heritage.",
+            "publisher": {
+              "@type": "Organization",
+              "name": "F@milyTree"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "F@milyTree",
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "url": "https://family-tree-mauve-beta.vercel.app/",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Attached Couple Cards & Multi-Generation Layout",
+              "English and Telugu (Varasa) Kinship Finder",
+              "Living Family Member Privacy Shield & View-Only Roles",
+              "1-Tap WhatsApp Family Code Invitations",
+              "Real-Time Family Chat & Milestone Reminders",
+              "PNG, SVG, PDF Poster & GEDCOM Backup Export"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is F@milyTree free to build and share?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can build unlimited generations, invite relatives via Family ID or link, chat in real time, and export PNG/SVG/PDF posters for free."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How are living family members' personal details protected?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Relatives who join with View-Only access cannot see living members' birth years, locations, occupations, bios, or cultural heritage notes—our backend enforces this protection on every API response."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do relatives join my family tree from WhatsApp?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Share your unique Family ID or 1-tap invite link. After signing in or creating a free account, relatives automatically connect to your family tree."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does F@milyTree support Telugu relationship terms (Varasa)?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The Relationship Finder translates multi-hop family connections into both English and Telugu Varasa terms such as Mama, Atta, Peddananna, Pinni, Bava, and Maradalu."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
 

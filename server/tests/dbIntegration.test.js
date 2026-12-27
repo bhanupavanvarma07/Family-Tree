@@ -15,6 +15,7 @@ import ActivityLog from '../models/ActivityLog.js';
 import ChatConversation from '../models/ChatConversation.js';
 import ChatMessage from '../models/ChatMessage.js';
 import PushSubscription from '../models/PushSubscription.js';
+import Feedback from '../models/Feedback.js';
 
 /**
  * Isolated MongoDB End-to-End Integration Tests.
@@ -369,6 +370,81 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
     });
     assert.equal(pushSubRes.status, 201);
 
+    // 6c. Living Couple Union PII Masking for Viewers & Feedback/Testimonials API
+    const mSpouseRes = await fetch(`${baseUrl}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        familyId,
+        firstName: 'LivingSpouse',
+        lastName: 'Varma',
+        gender: 'female',
+        isAlive: true,
+      }),
+    });
+    assert.equal(mSpouseRes.status, 201);
+    const mSpouse = (await mSpouseRes.json()).member;
+
+    const unionRes = await fetch(`${baseUrl}/unions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        familyId,
+        partner1Id: m1._id,
+        partner2Id: mSpouse._id,
+        status: 'married',
+        marriageDate: { year: 2002, month: 6, day: 18 },
+        notes: 'Private temple ceremony note',
+      }),
+    });
+    assert.equal(unionRes.status, 201);
+    const createdUnion = (await unionRes.json()).union;
+
+    const viewerUnionTreeRes = await fetch(`${baseUrl}/families/${familyId}/tree`, {
+      headers: { Authorization: `Bearer ${viewerData.accessToken}` },
+    });
+    assert.equal(viewerUnionTreeRes.status, 200);
+    const viewerUnionTreeJson = await viewerUnionTreeRes.json();
+    const maskedUnion = viewerUnionTreeJson.unions.find((u) => u._id === createdUnion._id);
+    assert.equal(maskedUnion.marriageDate.year, null);
+    assert.equal(maskedUnion.marriageDate.month, 6);
+    assert.equal(maskedUnion.notes, '');
+
+    const fbPublicRes = await fetch(`${baseUrl}/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({
+        name: 'Owner Test Story',
+        location: 'Hyderabad',
+        category: 'testimonial',
+        rating: 5,
+        message: 'Connected four generations cleanly in minutes!',
+        allowPublicDisplay: true,
+      }),
+    });
+    assert.equal(fbPublicRes.status, 201);
+    assert.equal((await fbPublicRes.json()).feedback.isApproved, true);
+
+    const fbPrivateRes = await fetch(`${baseUrl}/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Anon Private Note',
+        category: 'bug',
+        rating: 4,
+        message: 'Private feedback note that should never appear publicly.',
+        allowPublicDisplay: false,
+      }),
+    });
+    assert.equal(fbPrivateRes.status, 201);
+    assert.equal((await fbPrivateRes.json()).feedback.isApproved, false);
+
+    const publicTestimonialsRes = await fetch(`${baseUrl}/feedback/public`);
+    assert.equal(publicTestimonialsRes.status, 200);
+    const publicList = (await publicTestimonialsRes.json()).testimonials || [];
+    assert.ok(publicList.some((item) => item.name === 'Owner Test Story'));
+    assert.ok(!publicList.some((item) => item.name === 'Anon Private Note'));
+
     // 7. Logout revokes refresh session
     const logoutRes = await fetch(`${baseUrl}/auth/logout`, {
       method: 'POST',
@@ -398,6 +474,12 @@ test('Isolated DB E2E: auth rotation, logout, RBAC (owner/editor/viewer), living
         }),
         ChatMessage.deleteMany({ senderId: { $in: createdUserIds } }),
         PushSubscription.deleteMany({ userId: { $in: createdUserIds } }),
+        Feedback.deleteMany({
+          $or: [
+            { userId: { $in: createdUserIds } },
+            { name: { $in: ['Owner Test Story', 'Anon Private Note'] } },
+          ],
+        }),
       ]);
     }
     if (createdUserIds.length) {

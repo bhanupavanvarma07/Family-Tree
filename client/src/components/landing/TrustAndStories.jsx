@@ -1,6 +1,10 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { MessageSquareHeart } from 'lucide-react';
 import { AnimatedTestimonials } from '../ui/animated-testimonials.jsx';
+import FeedbackModal from './FeedbackModal.jsx';
+import { feedbackAPI } from '../../services/api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 const makeFallbackPortrait = (initials, accentHex, bgHex) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgHex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="500" height="500" fill="url(#bg)"/><circle cx="250" cy="215" r="95" fill="${accentHex}" opacity="0.24"/><circle cx="250" cy="215" r="76" fill="${accentHex}"/><text x="250" y="238" text-anchor="middle" fill="#ffffff" font-family="system-ui, sans-serif" font-size="48" font-weight="800">${initials}</text></svg>`;
@@ -97,6 +101,66 @@ const BOKEH_ORBS = [
 ];
 
 export default function TrustAndStories() {
+  const { user } = useAuth();
+  const [liveStories, setLiveStories] = useState([]);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    feedbackAPI
+      .getPublicTestimonials()
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.testimonials)) return;
+        const formatted = res.testimonials.map((item) => {
+          const initials = (item.name || 'FM')
+            .split(' ')
+            .map((p) => p[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase();
+          const avatar = makeFallbackPortrait(initials || 'FM', '#d97706', '#1e293b');
+          return {
+            quote: item.message,
+            name: item.name,
+            designation: item.location ? `${item.location} • Verified Family` : 'F@milyTree Builder',
+            badge: item.badge || `${item.rating || 5}★ Family Review`,
+            src: avatar,
+            fallbackSrc: avatar,
+          };
+        });
+        setLiveStories(formatted);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const combinedStories = useMemo(() => [...liveStories, ...STORIES], [liveStories]);
+
+  const handleFeedbackSubmitted = (fb) => {
+    if (fb?.isApproved && fb?.allowPublicDisplay) {
+      const initials = (fb.name || 'FM')
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      const avatar = makeFallbackPortrait(initials || 'FM', '#10b981', '#064e3b');
+      setLiveStories((prev) => [
+        {
+          quote: fb.message,
+          name: fb.name,
+          designation: fb.location ? `${fb.location} • Verified Family` : 'F@milyTree Builder',
+          badge: fb.badge || `${fb.rating || 5}★ Family Review`,
+          src: avatar,
+          fallbackSrc: avatar,
+        },
+        ...prev,
+      ]);
+    }
+  };
+
   return (
     <section className="relative py-20 sm:py-28 px-4 bg-slate-50 dark:bg-[#090d16] border-t border-amber-500/10 overflow-hidden transition-colors duration-500">
       {/* 5 & 6. Floating Golden Memory Bokeh & Ambient Aura */}
@@ -177,8 +241,28 @@ export default function TrustAndStories() {
         </div>
 
         {/* 3. Animated 3D Stacked Family Testimonials (@manuarora700) */}
-        <AnimatedTestimonials testimonials={STORIES} autoplay />
+        <AnimatedTestimonials testimonials={combinedStories} autoplay />
+
+        {/* 4. Collect Real Feedback & Family Stories */}
+        <div className="mt-10 text-center">
+          <button
+            type="button"
+            onClick={() => setIsFeedbackOpen(true)}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white dark:bg-slate-900/90 hover:bg-amber-50 dark:hover:bg-slate-800 border border-amber-500/35 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+          >
+            <MessageSquareHeart className="w-4 h-4 text-amber-500" />
+            <span>Share Your Family Story or Feedback</span>
+          </button>
+        </div>
       </div>
+
+      <FeedbackModal
+        isOpen={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
+        defaultName={user?.name || ''}
+        defaultCategory="testimonial"
+        onSubmitted={handleFeedbackSubmitted}
+      />
     </section>
   );
 }

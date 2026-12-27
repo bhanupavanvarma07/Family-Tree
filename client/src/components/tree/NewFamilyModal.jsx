@@ -15,6 +15,7 @@ export default function NewFamilyModal({
   const [rootGender, setRootGender] = useState('male');
   const [rootBirthYear, setRootBirthYear] = useState('');
   const [rootIsAlive, setRootIsAlive] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -116,33 +117,47 @@ export default function NewFamilyModal({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-slate-700 dark:text-slate-300">Custom Family ID / Code (Optional)</label>
-                <span className="text-[10px] text-slate-400 dark:text-slate-500">Unique identifier</span>
-              </div>
-              <input
-                type="text"
-                value={familyCode}
-                onChange={(e) => setFamilyCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
-                placeholder={familyName ? `e.g. ${familyName.replace(/[^a-zA-Z]/g, '').slice(0, 5).toUpperCase() || 'FAM'}-2026 (or leave blank to auto-generate)` : 'e.g. VARMA-2026 (or leave blank to auto-generate)'}
-                maxLength={20}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500 font-mono text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 uppercase text-xs tracking-wider"
-              />
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-                Family members will use this code to join your tree. Leave blank to auto-generate a unique code.
-              </p>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                {showAdvanced ? '− Hide optional ID & description' : '+ Customize Family ID & description (optional)'}
+              </button>
             </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Description (Optional)</label>
-              <input
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g. Our ancestors from Punjab to the United States"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500 text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
-              />
-            </div>
+            {showAdvanced && (
+              <div className="space-y-3 pt-1 animate-in fade-in">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300">Custom Family ID / Code (Optional)</label>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">Unique identifier</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={familyCode}
+                    onChange={(e) => setFamilyCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+                    placeholder={familyName ? `e.g. ${familyName.replace(/[^a-zA-Z]/g, '').slice(0, 5).toUpperCase() || 'FAM'}-2026 (or leave blank to auto-generate)` : 'e.g. VARMA-2026 (or leave blank to auto-generate)'}
+                    maxLength={20}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500 font-mono text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 uppercase text-xs tracking-wider"
+                  />
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                    Family members will use this code to join your tree. Leave blank to auto-generate a unique code.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Description (Optional)</label>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="e.g. Our ancestors from Punjab to the United States"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500 text-slate-900 dark:text-slate-100 bg-slate-50/60 dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Starting Structure Option */}

@@ -14,12 +14,14 @@ import {
   Compass,
   Menu,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import ScrollExpandMedia from '../components/ui/scroll-expansion-hero.jsx';
 import JumpingLettersHero from '../components/landing/JumpingLettersHero.jsx';
 import OriginStorySection from '../components/landing/OriginStorySection.jsx';
 import FeatureCardsScroll from '../components/landing/FeatureCardsScroll.jsx';
+import ProductDemoShowcase from '../components/landing/ProductDemoShowcase.jsx';
 import WhatsAppSharePreview from '../components/landing/WhatsAppSharePreview.jsx';
 import TrustAndStories from '../components/landing/TrustAndStories.jsx';
 import JoinFamilyModal from '../components/tree/JoinFamilyModal.jsx';
@@ -39,9 +41,20 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const [introCompleted, setIntroCompleted] = useState(false);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
+  const [initialJoinCode, setInitialJoinCode] = useState('');
+  const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [legalModal, setLegalModal] = useState(null); // 'privacy' | 'terms' | 'security' | null
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('join');
+    if (joinCode) {
+      setInitialJoinCode(joinCode.toUpperCase());
+      setIsJoinOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -241,7 +254,10 @@ export default function LandingPage() {
           <FeatureCardsScroll />
         </div>
 
-        {/* 4. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
+        {/* 4. Clear Product Walkthrough, Real Screenshots & Demo Video */}
+        <ProductDemoShowcase />
+
+        {/* 5. WhatsApp 1-Click Relative Sharing & Family Privacy Shield */}
         <div id="share" className="scroll-mt-24">
           <WhatsAppSharePreview />
         </div>
@@ -250,6 +266,68 @@ export default function LandingPage() {
         <div id="stories" className="scroll-mt-24">
           <TrustAndStories />
         </div>
+
+        {/* Frequently Asked Questions (SEO + Clarity) */}
+        <section id="faq" className="py-20 sm:py-24 px-4 bg-white dark:bg-[#07090e] border-t border-slate-200/80 dark:border-white/10">
+          <div className="max-w-3xl mx-auto">
+            <div className="text-center mb-10 sm:mb-12">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-['Outfit','Space_Grotesk',sans-serif] font-extrabold leading-[1.15] tracking-[-0.03em] text-slate-900 dark:text-white">
+                Common{' '}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-yellow-600 dark:from-amber-300 dark:to-yellow-500">
+                  Questions
+                </span>
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {[
+                {
+                  q: 'Is F@milyTree free to build and share?',
+                  a: 'Yes. You can build unlimited generations, invite relatives via Family ID or link, chat in real time, and export high-resolution PNG, SVG, and PDF posters for free.',
+                },
+                {
+                  q: "How are living family members' personal details protected?",
+                  a: 'Relatives who join with View-Only access cannot see living members’ birth years, locations, occupations, bios, or heritage fields—this privacy filtering is enforced directly on the backend API.',
+                },
+                {
+                  q: 'How do relatives join my tree from WhatsApp?',
+                  a: 'Share your unique Family ID (such as BHANU-8210) or a 1-tap join link. After signing in or creating a free account, they automatically connect to your family tree.',
+                },
+                {
+                  q: 'Does it support Telugu relationship names (Varasa)?',
+                  a: 'Yes. The built-in Relationship Finder resolves multi-generation connections in both English and Telugu Varasa terms including Mama, Atta, Peddananna, Pinni, Babai, Bava, and Maradalu.',
+                },
+              ].map((item, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div
+                    key={item.q}
+                    className="rounded-2xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/90 dark:border-white/10 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left font-bold text-sm text-slate-900 dark:text-white cursor-pointer"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-amber-500 shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
       {/* 7. Final Celestial Call to Action */}
       <section className="relative py-20 sm:py-28 px-4 bg-gradient-to-b from-amber-50/70 via-yellow-50/50 to-amber-100/60 dark:from-[#07090e] dark:via-[#101628] dark:to-[#07090e] text-center overflow-hidden border-t border-amber-500/15 transition-colors duration-500">
@@ -373,6 +451,7 @@ export default function LandingPage() {
         isOpen={isJoinOpen}
         onClose={() => setIsJoinOpen(false)}
         onJoinFamily={handleJoinFamily}
+        initialCode={initialJoinCode}
       />
 
       {/* Legal & Security Information Modal */}

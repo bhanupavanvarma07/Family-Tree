@@ -33,9 +33,12 @@ export default function LoginPage() {
   const location = useLocation();
 
   const fromObj = location.state?.from;
+  const joinParam = new URLSearchParams(location.search).get('join');
   const from = fromObj
     ? `${fromObj.pathname || '/tree'}${fromObj.search || ''}${fromObj.hash || ''}`
-    : '/tree';
+    : joinParam
+      ? `/tree?join=${encodeURIComponent(joinParam.toUpperCase())}`
+      : '/tree';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   const handleSubmit = async (e) => {
@@ -142,7 +145,7 @@ export default function LoginPage() {
         <div className="liquid-glass-card rounded-3xl p-7 sm:p-8 relative">
           <div className="mb-6 text-center">
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Welcome back
+              {joinParam ? `Sign in to join ${joinParam.toUpperCase()}` : 'Welcome back'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Sign in to manage and collaborate on your family tree
@@ -334,26 +337,28 @@ export default function LoginPage() {
             </form>
           )}
 
-          {/* Quick Demo Test Credential Helper */}
-          <div className="mt-5 p-3 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-400 text-center backdrop-blur-sm">
-            <span>Demo credentials: </span>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('bhanu@example.com');
-                setPassword('password123');
-              }}
-              className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 font-semibold underline ml-1 cursor-pointer"
-            >
-              Fill test account
-            </button>
-          </div>
+          {/* Quick Demo Test Credential Helper (local dev only) */}
+          {!import.meta.env.PROD && (
+            <div className="mt-5 p-3 rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-400 text-center backdrop-blur-sm">
+              <span>Dev test account: </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('bhanu@example.com');
+                  setPassword('password123');
+                }}
+                className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 font-semibold underline ml-1 cursor-pointer"
+              >
+                Fill test account
+              </button>
+            </div>
+          )}
 
           {/* Footer links */}
           <div className="mt-6 pt-5 border-t border-slate-300/60 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
-            Don't have an account?{' '}
+            Don&apos;t have an account?{' '}
             <Link
-              to="/signup"
+              to={joinParam ? `/signup?join=${encodeURIComponent(joinParam)}` : '/signup'}
               state={location.state}
               className="font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 underline ml-1"
             >

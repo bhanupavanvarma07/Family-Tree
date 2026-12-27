@@ -35,6 +35,7 @@ import uploadRoutes from './routes/uploadRoutes.js';
 import suggestionRoutes from './routes/suggestionRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import pushRoutes from './routes/pushRoutes.js';
+import feedbackRoutes from './routes/feedbackRoutes.js';
 import { initChatSocket } from './socket/chatSocket.js';
 
 const app = express();
@@ -189,6 +190,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/suggestions', suggestionRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // Ensure unknown /api/* routes return structured JSON 404 (never raw HTML)
 app.use('/api', (req, res) => {

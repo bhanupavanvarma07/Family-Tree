@@ -33,6 +33,7 @@ import CollaboratorsModal from '../collaboration/CollaboratorsModal.jsx';
 import ActivityDrawer from '../collaboration/ActivityDrawer.jsx';
 import SuggestionsModal from '../collaboration/SuggestionsModal.jsx';
 import FamilyChatDrawer from '../chat/FamilyChatDrawer.jsx';
+import FeedbackModal from '../landing/FeedbackModal.jsx';
 
 import {
   getTreeLayout,
@@ -358,6 +359,10 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
   const [relationTargetBId, setRelationTargetBId] = useState(null);
   const [isMilestonesOpen, setIsMilestonesOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [quickSelfName, setQuickSelfName] = useState(() => user?.name || '');
+  const [quickSelfGender, setQuickSelfGender] = useState('male');
+  const [isQuickStarting, setIsQuickStarting] = useState(false);
   const [initialChatConvId, setInitialChatConvId] = useState(null);
   const [initialDmUserId, setInitialDmUserId] = useState(null);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
@@ -2136,9 +2141,62 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     return match?.id || null;
   }, [activeMembersList, user, familyData.currentUserId]);
 
+  const privacySafeFamilyData = useMemo(() => {
+    if (effectivePrivacyMode !== 'viewer') return familyData;
+    const myId = (user?._id || user?.id || familyData.currentUserId || '').toString();
+    const memberById = new Map((familyData.members || []).map(m => [m.id, m]));
+    return {
+      ...familyData,
+      members: (familyData.members || []).map(m => {
+        if (!m.isAlive || (m.userId && myId && m.userId.toString() === myId)) return m;
+        return {
+          ...m,
+          dateOfBirth: m.dateOfBirth
+            ? {
+                year: null,
+                month: m.dateOfBirth.month || null,
+                day: m.dateOfBirth.day || null,
+                isApproximated: true,
+              }
+            : null,
+          location: '',
+          occupation: '',
+          bio: '',
+          gotra: '',
+          intiperu: '',
+          nativeVillage: '',
+          teluguName: '',
+          gallery: [],
+          lifeEvents: [],
+        };
+      }),
+      unions: (familyData.unions || []).map(u => {
+        const p1 = memberById.get(u.partner1Id);
+        const p2 = memberById.get(u.partner2Id);
+        const involvesSelf =
+          (p1?.userId && myId && p1.userId.toString() === myId) ||
+          (p2?.userId && myId && p2.userId.toString() === myId);
+        const hasLiving = Boolean(p1?.isAlive || p2?.isAlive);
+        if (!hasLiving || involvesSelf) return u;
+        return {
+          ...u,
+          marriageDate: u.marriageDate
+            ? {
+                year: null,
+                month: u.marriageDate.month || null,
+                day: u.marriageDate.day || null,
+                isApproximated: true,
+              }
+            : null,
+          notes: '',
+        };
+      }),
+    };
+  }, [familyData, effectivePrivacyMode, user]);
+
   const allMilestones = useMemo(() => {
-    return computeFamilyMilestones(familyData.members, familyData.unions);
-  }, [familyData.members, familyData.unions]);
+    return computeFamilyMilestones(privacySafeFamilyData.members, privacySafeFamilyData.unions);
+  }, [privacySafeFamilyData]);
 
   const upcomingMilestonesCount = useMemo(() => {
     return allMilestones.filter(item => item.daysUntil <= 30).length;
@@ -2278,6 +2336,49 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
     showToast('Edit suggestion dismissed.');
   }, [showToast]);
 
+  // 1-Click Instant Self-Start for Brand-New Empty Trees
+  useEffect(() => {
+    if (user?.name && !quickSelfName) {
+      setQuickSelfName(user.name);
+    }
+  }, [user?.name, quickSelfName]);
+
+  const handleQuickStartSelf = useCallback(async (e) => {
+    e?.preventDefault();
+    if (!canEdit || isQuickStarting) return;
+    const rawName = (quickSelfName || user?.name || 'Me').trim();
+    const parts = rawName.split(/\s+/);
+    const firstName = parts[0] || 'Me';
+    const lastName = parts.slice(1).join(' ');
+    const currentFamId = familyData.familyInfo?._id || familyData.familyInfo?.id;
+
+    setIsQuickStarting(true);
+    try {
+      if (isLiveDb && isMongoId(currentFamId)) {
+        const res = await memberAPI.addMember({
+          familyId: currentFamId,
+          firstName,
+          lastName,
+          gender: quickSelfGender,
+          isAlive: true,
+          generation: 1,
+        });
+        const newId = res?.member?._id || res?.member?.id;
+        if (newId) {
+          try {
+            await memberAPI.claimProfile(newId);
+          } catch {}
+        }
+        await loadFamilyFromDb(currentFamId, true);
+        showToast('Started your tree! Click your card to add Parents, Partner, or Children.');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not create your starter card.');
+    } finally {
+      setIsQuickStarting(false);
+    }
+  }, [canEdit, isQuickStarting, quickSelfName, quickSelfGender, user?.name, familyData.familyInfo, isLiveDb, loadFamilyFromDb, showToast]);
+
   // JSON / GEDCOM Import Handler
   const handleImportTree = useCallback(async (parsedData) => {
     const currentFamId = familyData.familyInfo._id || familyData.familyInfo.id;
@@ -2379,6 +2480,7 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         onOpenChat={() => setIsChatOpen(true)}
         unreadChatCount={unreadChatCount}
         onlineContacts={onlineContacts}
+        onOpenFeedback={() => setIsFeedbackOpen(true)}
         onNotify={showToast}
       />
 
@@ -2432,22 +2534,65 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
 
       {/* Empty State Banner when family tree has 0 members */}
       {activeMembersList.length === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-8 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-sm text-center pointer-events-auto animate-in zoom-in-95">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center mx-auto mb-3 text-2xl shadow-sm">
-              🌱
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 p-4">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-6 sm:p-7 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-md w-full text-center pointer-events-auto animate-in zoom-in-95 space-y-4">
+            <div>
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center mx-auto mb-2.5 text-2xl shadow-sm">
+                🌱
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{familyData.familyInfo.familyName}</h3>
+              {familyData.familyInfo.familyCode && (
+                <p className="text-[11px] font-mono text-indigo-700 dark:text-indigo-300 font-bold mt-1.5 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full inline-block border border-indigo-200 dark:border-indigo-800">
+                  Family ID: {familyData.familyInfo.familyCode}
+                </p>
+              )}
             </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">{familyData.familyInfo.familyName}</h3>
-            {familyData.familyInfo.familyCode && (
-              <p className="text-[11px] font-mono text-indigo-700 dark:text-indigo-300 font-bold mb-2 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full inline-block border border-indigo-200 dark:border-indigo-800">
-                Family ID: {familyData.familyInfo.familyCode}
+
+            {canEdit && isLiveDb ? (
+              <form
+                onSubmit={handleQuickStartSelf}
+                className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-indigo-50/70 dark:from-emerald-950/40 dark:via-slate-800/80 dark:to-indigo-950/40 border border-emerald-200/80 dark:border-emerald-800/50 text-left space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">
+                    ⚡ Quick Start With Yourself
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">10 sec setup</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={quickSelfName}
+                    onChange={(e) => setQuickSelfName(e.target.value)}
+                    placeholder="Your Full Name"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                  />
+                  <select
+                    aria-label="Your gender"
+                    value={quickSelfGender}
+                    onChange={(e) => setQuickSelfGender(e.target.value)}
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                  >
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isQuickStarting}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {isQuickStarting ? 'Creating Your Card...' : 'Create My Card & Start →'}
+                </button>
+              </form>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {canEdit
+                  ? 'Add your first family member, or join an existing tree with a Family ID.'
+                  : 'This family tree has no members yet. Contact the tree owner to add members.'}
               </p>
             )}
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
-              {canEdit
-                ? 'This family tree structure is ready in your database. Add your first member, or join an existing tree with a Family ID.'
-                : 'This family tree has no members yet. Contact the tree owner to add members.'}
-            </p>
+
             <div className="flex flex-col gap-2">
               {canEdit && (
                 <button
@@ -2593,9 +2738,9 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       <ExportModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
-        familyName={familyData.familyInfo.familyName}
+        familyName={privacySafeFamilyData.familyInfo.familyName}
         nodes={nodes}
-        familyData={familyData}
+        familyData={privacySafeFamilyData}
         isDark={isDark}
         canEdit={canEdit}
         onImportTree={handleImportTree}
@@ -2634,9 +2779,9 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
       <MilestonesDrawer
         isOpen={isMilestonesOpen}
         onClose={() => setIsMilestonesOpen(false)}
-        members={familyData.members}
-        unions={familyData.unions}
-        familyName={familyData.familyInfo.familyName}
+        members={privacySafeFamilyData.members}
+        unions={privacySafeFamilyData.unions}
+        familyName={privacySafeFamilyData.familyInfo.familyName}
         onSelectMember={handleSelectFromSearch}
       />
 
@@ -2737,6 +2882,15 @@ function FamilyTreeCanvasInternal({ isDemoMode = false }) {
         mode={quickAddConfig.mode}
         allMembers={familyData.members}
         onAddMember={handleAddMember}
+      />
+
+      {/* Feedback & Story Collection Modal */}
+      <FeedbackModal
+        isOpen={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
+        defaultName={user?.name || ''}
+        defaultCategory="testimonial"
+        onSubmitted={() => showToast('Thank you for sharing your story & feedback!')}
       />
 
       {/* Delete Family Confirmation Dialog */}

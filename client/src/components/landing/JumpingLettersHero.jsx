@@ -94,7 +94,8 @@ export default function JumpingLettersHero({ onOpenJoinModal, onReplayIntro, sta
       </motion.div>
 
       {/* Jumping & Skating Letter Assembly ("FAMILY TREE") */}
-      <div
+      <h1
+        aria-label="F@milyTree — Interactive Collaborative Family Tree Platform"
         key={`letters-container-${animKey}`}
         className="relative z-10 flex items-center justify-center flex-wrap gap-1 sm:gap-2 my-2 select-none"
       >
@@ -149,9 +150,9 @@ export default function JumpingLettersHero({ onOpenJoinModal, onReplayIntro, sta
             </motion.span>
           );
         })}
-      </div>
+      </h1>
 
-      {/* Radiant Subtitle & Project Lineage Tribute */}
+      {/* Clear Product Value Summary Pills */}
       <motion.div
         key={`subtitle-${animKey}`}
         initial={{ opacity: 0, y: 20 }}
@@ -161,11 +162,22 @@ export default function JumpingLettersHero({ onOpenJoinModal, onReplayIntro, sta
             : { opacity: 0, y: 20 }
         }
         transition={{ delay: startAnimation ? 1.1 : 0, duration: 0.8 }}
-        className="relative z-10 max-w-2xl mt-5 space-y-3"
+        className="relative z-10 max-w-2xl mt-5 space-y-4"
       >
         <p className="text-base sm:text-lg md:text-xl text-slate-700 dark:text-amber-100/90 font-medium font-serif tracking-wide leading-relaxed">
-          Every family has a sacred story that deserves to live forever. Map your <span className="text-amber-700 dark:text-amber-300 font-bold underline decoration-amber-500/50">multi-generational lineage</span>, preserve ancestral memories, connect living relatives with a single code, and pass your heritage forward into eternity.
+          Build interactive multi-generational family trees in minutes — fuse spouses into Couple Cards, trace <span className="text-amber-700 dark:text-amber-300 font-bold underline decoration-amber-500/50">English &amp; Telugu relationships</span>, and invite relatives safely with one WhatsApp code.
         </p>
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-bold">
+          <span className="px-3 py-1 rounded-full bg-white/80 dark:bg-white/10 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200">
+            100% Free Forever
+          </span>
+          <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+            Living Privacy Shield
+          </span>
+          <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300">
+            WhatsApp 1-Tap Join
+          </span>
+        </div>
       </motion.div>
 
       {/* Action Buttons */}

@@ -33,6 +33,7 @@ import {
   Inbox,
   Smartphone,
   MessageCircle,
+  MessageSquareHeart,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import FamilySwitcher from './FamilySwitcher.jsx';
@@ -91,6 +92,7 @@ export default function TreeControls({
   onOpenChat,
   unreadChatCount = 0,
   onlineContacts = [],
+  onOpenFeedback,
   onNotify,
 }) {
   const { isDark, toggleTheme } = useTheme();
@@ -344,6 +346,15 @@ export default function TreeControls({
         label: 'Legend',
         onClick: () => setShowLegend(prev => !prev),
       },
+      ...(onOpenFeedback
+        ? [
+            {
+              icon: <MessageSquareHeart className="w-5 h-5 text-amber-500" />,
+              label: 'Feedback',
+              onClick: onOpenFeedback,
+            },
+          ]
+        : []),
     ];
     return actions;
   }, [
@@ -364,6 +375,7 @@ export default function TreeControls({
     onTogglePrivacy,
     onOpenArchive,
     archivedCount,
+    onOpenFeedback,
   ]);
 
   const handleCopyFamilyCode = async () => {
@@ -709,6 +721,18 @@ export default function TreeControls({
                   </div>
 
                   <div className="p-1">
+                    {onOpenFeedback && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenFeedback();
+                        }}
+                        className="w-full px-3 py-2 text-left text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-2 font-semibold transition-colors cursor-pointer rounded-xl"
+                      >
+                        <MessageSquareHeart className="w-4 h-4 text-amber-500" />
+                        <span>Feedback &amp; Story</span>
+                      </button>
+                    )}
                     {canInstallApp && onInstallApp && (
                       <button
                         onClick={() => {

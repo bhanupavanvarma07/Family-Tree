@@ -132,6 +132,7 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
 
       await expect(viewerPage.getByText('E2E Dynasty').first()).toBeVisible({ timeout: 15_000 });
       await expect(viewerPage.getByText('Rama Varma').first()).toBeVisible({ timeout: 15_000 });
+      await expect(viewerPage.getByText('Living Individual').first()).toBeVisible({ timeout: 10_000 });
       await expect(viewerPage.getByText('View-Only')).toBeVisible({ timeout: 10_000 });
       await expect(viewerPage.getByRole('button', { name: 'Add Member' })).toHaveCount(0);
       await expect(viewerPage.getByRole('button', { name: 'Invite Family' })).toHaveCount(0);
@@ -205,6 +206,28 @@ test.describe('F@milyTree End-to-End Critical Journeys', () => {
       timeout: 10_000,
     });
     await expect(page.getByRole('button', { name: '+ New Tree Structure' })).toBeVisible({
+      timeout: 10_000,
+    });
+  });
+
+  test('Landing page SEO H1, product walkthrough screenshots/video tabs, FAQ & feedback modal', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'Tested once cleanly on Desktop Chrome.');
+    await page.goto('/');
+    const skipBtn = page.getByRole('button', { name: /Skip to Family Tree/i });
+    if (await skipBtn.isVisible().catch(() => false)) {
+      await skipBtn.click();
+    }
+
+    await expect(page.locator('h1')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('See F@milyTree in')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('tab', { name: 'Varasa Finder', exact: true }).click();
+    await expect(page.getByText('Mama / Menamama').first()).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: 'Share Your Family Story or Feedback' }).click();
+    await expect(page.getByRole('dialog', { name: /Share Family Story or Send Feedback/i })).toBeVisible({
       timeout: 10_000,
     });
   });

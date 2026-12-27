@@ -26,9 +26,12 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const fromObj = location.state?.from;
+  const joinParam = new URLSearchParams(location.search).get('join');
   const from = fromObj
     ? `${fromObj.pathname || '/tree'}${fromObj.search || ''}${fromObj.hash || ''}`
-    : '/tree';
+    : joinParam
+      ? `/tree?join=${encodeURIComponent(joinParam.toUpperCase())}`
+      : '/tree';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   const handleSubmit = async (e) => {
@@ -121,10 +124,12 @@ export default function SignupPage() {
         <div className="liquid-glass-card rounded-3xl p-7 sm:p-8 relative">
           <div className="mb-6 text-center">
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Create your account
+              {joinParam ? `Join Family ${joinParam.toUpperCase()}` : 'Create your account'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Start your free family tree and invite relatives to collaborate
+              {joinParam
+                ? '10-second free signup — you will enter your shared tree immediately'
+                : 'Your personal family tree is ready the moment you sign up'}
             </p>
           </div>
 
@@ -262,7 +267,7 @@ export default function SignupPage() {
           <div className="mt-6 pt-5 border-t border-slate-300/60 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
             Already have an account?{' '}
             <Link
-              to="/login"
+              to={joinParam ? `/login?join=${encodeURIComponent(joinParam)}` : '/login'}
               state={location.state}
               className="font-bold text-teal-600 dark:text-teal-400 hover:text-teal-500 dark:hover:text-teal-300 underline ml-1"
             >

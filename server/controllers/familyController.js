@@ -351,6 +351,8 @@ export async function getCompleteTree(req, res, next) {
 
     // Enforce backend Living Member PII protection for viewer role (except viewer's own claimed profile)
     const requesterIdStr = req.user._id.toString();
+    const memberById = new Map(members.map(m => [m._id.toString(), m]));
+
     const safeMembers = effectiveRole === 'viewer'
       ? members.map(m => {
           if (!m.isAlive || (m.userId && m.userId.toString() === requesterIdStr)) {
@@ -379,11 +381,37 @@ export async function getCompleteTree(req, res, next) {
         })
       : members;
 
+    const safeUnions = effectiveRole === 'viewer'
+      ? unions.map(u => {
+          const p1 = memberById.get(u.partner1Id?.toString() || '');
+          const p2 = memberById.get(u.partner2Id?.toString() || '');
+          const involvesSelf =
+            (p1?.userId && p1.userId.toString() === requesterIdStr) ||
+            (p2?.userId && p2.userId.toString() === requesterIdStr);
+          const hasLivingPartner = Boolean(p1?.isAlive || p2?.isAlive);
+          if (!hasLivingPartner || involvesSelf) {
+            return u;
+          }
+          return {
+            ...u,
+            marriageDate: u.marriageDate
+              ? {
+                  year: null,
+                  month: u.marriageDate.month || null,
+                  day: u.marriageDate.day || null,
+                  isApproximated: true,
+                }
+              : null,
+            notes: '',
+          };
+        })
+      : unions;
+
     res.json({
       success: true,
       family,
       members: safeMembers,
-      unions,
+      unions: safeUnions,
       relationships,
       currentUserRole: effectiveRole,
     });

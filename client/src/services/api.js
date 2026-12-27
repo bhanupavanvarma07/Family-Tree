@@ -392,3 +392,15 @@ export const pushAPI = {
       method: 'POST',
     }),
 };
+
+// -------------------------------------------------------------
+// FEEDBACK & TESTIMONIALS API
+// -------------------------------------------------------------
+export const feedbackAPI = {
+  submitFeedback: (body) =>
+    apiRequest('/feedback', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  getPublicTestimonials: () => apiRequest('/feedback/public'),
+};

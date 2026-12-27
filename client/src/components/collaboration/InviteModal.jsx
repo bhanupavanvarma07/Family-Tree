@@ -32,14 +32,14 @@ export default function InviteModal({
   };
 
   const handleCopyDirectLink = () => {
-    const directLink = `${window.location.origin}?join=${familyCode}`;
+    const directLink = `${window.location.origin}/tree?join=${familyCode}`;
     navigator.clipboard.writeText(directLink);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
   const handleShareWhatsApp = () => {
-    const message = `Hey! Join our family tree "${familyName}" using Family ID: ${familyCode}\nOr open this link: ${window.location.origin}?join=${familyCode}`;
+    const message = `Hey! Join our family tree "${familyName}" using Family ID: ${familyCode}\nOr open this link: ${window.location.origin}/tree?join=${familyCode}`;
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank');
   };
@@ -136,7 +136,7 @@ export default function InviteModal({
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-indigo-100/60 dark:border-indigo-900/40 text-[11px] text-slate-500 dark:text-slate-400">
-                <span>Any relative can enter this ID to join your tree with editor access.</span>
+                <span>Relatives enter this ID to join with View-Only access (Owners can promote to Editor).</span>
                 <button
                   type="button"
                   onClick={handleCopyDirectLink}
