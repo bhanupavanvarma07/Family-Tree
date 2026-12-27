@@ -32,10 +32,11 @@ export default defineConfig({
     : [
         {
           command: 'npm --prefix ../server start',
-          port: 5005,
+          url: 'http://127.0.0.1:5005/api/health',
+          timeout: 120_000,
           reuseExistingServer: false,
           env: {
-            NODE_ENV: 'test',
+            NODE_ENV: 'development',
             PORT: '5005',
             MONGO_URI: TEST_MONGO_URI,
             CLIENT_URL: 'http://127.0.0.1:3005',
@@ -45,7 +46,8 @@ export default defineConfig({
         },
         {
           command: 'npm run dev -- --host 127.0.0.1 --port 3005',
-          port: 3005,
+          url: 'http://127.0.0.1:3005',
+          timeout: 120_000,
           reuseExistingServer: false,
           env: {
             VITE_API_URL: 'http://127.0.0.1:5005/api',
